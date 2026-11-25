@@ -5,19 +5,21 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-function fixture(authenticated = true) {
+function fixture(authenticated = true, myLastActiveMs = 180_000) {
   const now = Date.now();
   const profiles = [
-    { user_id: 'me', last_active_at: new Date(now - 120_000).toISOString() },
+    { user_id: 'me', last_active_at: new Date(now - myLastActiveMs).toISOString() },
     { user_id: 'another-player', last_active_at: new Date(now - 10_000).toISOString() },
     { user_id: 'stale-player', last_active_at: new Date(now - 180_000).toISOString() },
   ];
   let reads = 0;
+  let writes = 0;
   class Query {
     writing = false;
     counting = false;
     userId = '';
     cutoff = '';
+    olderThan = '';
     update() { this.writing = true; return this; }
     select(_columns: string, options?: { count?: string; head?: boolean }) {
       this.counting = options?.count === 'exact' && options.head === true;
@@ -25,9 +27,14 @@ function fixture(authenticated = true) {
     }
     eq(_column: string, userId: string) { this.userId = userId; return this; }
     gte(_column: string, cutoff: string) { this.cutoff = cutoff; return this; }
+    lt(_column: string, before: string) { this.olderThan = before; return this; }
     then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
       reads += 1;
-      if (this.writing) profiles.find(profile => profile.user_id === this.userId)!.last_active_at = new Date().toISOString();
+      const row = profiles.find(profile => profile.user_id === this.userId);
+      if (this.writing && row && (!this.olderThan || row.last_active_at < this.olderThan)) {
+        row.last_active_at = new Date().toISOString();
+        writes += 1;
+      }
       const count = this.counting ? profiles.filter(profile => profile.last_active_at >= this.cutoff).length : null;
       return Promise.resolve({ count, error: null }).then(resolve, reject);
     }
@@ -60,6 +67,7 @@ function fixture(authenticated = true) {
       return { status: response.status, body: await response.json() };
     },
     get reads() { return reads; },
+    get writes() { return writes; },
   };
 }
 
@@ -69,6 +77,14 @@ test('online count includes only recently active distinct profiles and exposes n
   assert.equal(result.status, 200);
   assert.deepEqual(result.body, { onlineCount: 2 });
   assert.equal(f.reads, 2);
+  assert.equal(f.writes, 1);
+});
+
+test('a player seen moments ago is still counted but the profile row is not rewritten', async () => {
+  const f = fixture(true, 5_000);
+  const result = await f.invoke();
+  assert.deepEqual(result.body, { onlineCount: 2 });
+  assert.equal(f.writes, 0);
 });
 
 test('unauthenticated callers cannot read the online count', async () => {

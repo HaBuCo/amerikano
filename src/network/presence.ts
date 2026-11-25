@@ -1,11 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-import { supabase } from './supabase';
-
 type PresenceState = { count: number | null; loading: boolean };
 let snapshot: PresenceState = { count: null, loading: true };
-let inFlight: Promise<void> | null = null;
-let generation = 0;
 const listeners = new Set<() => void>();
 
 function update(next: PresenceState) {
@@ -21,28 +17,16 @@ function subscribe(listener: () => void) {
 export const useOnlinePlayerCount = () => useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 
 export function resetOnlinePlayerCount() {
-  generation += 1;
-  inFlight = null;
   update({ count: null, loading: true });
 }
 
-export function refreshOnlinePlayerCount() {
-  if (inFlight) return inFlight;
-  const requestGeneration = generation;
-  const request = (async () => {
-    if (!supabase) throw new Error('Supabase bağlantısı yapılandırılmadı.');
-    const { data, error } = await supabase.functions.invoke<{ onlineCount?: number; error?: string }>('social', {
-      body: { type: 'presence' },
-    });
-    if (error || data?.error || !Number.isSafeInteger(data?.onlineCount) || (data?.onlineCount ?? -1) < 0) {
-      throw error ?? new Error(data?.error || 'Çevrim içi sayısı alınamadı.');
-    }
-    if (requestGeneration === generation) update({ count: data!.onlineCount!, loading: false });
-  })().catch(() => {
-    if (requestGeneration === generation) update({ count: null, loading: false });
-  }).finally(() => {
-    if (inFlight === request) inFlight = null;
-  });
-  inFlight = request;
-  return request;
+/** The count arrives with the friends refresh (`refreshSocial`); there is no poll of its own. */
+export function setOnlinePlayerCount(count: unknown) {
+  if (Number.isSafeInteger(count) && (count as number) >= 0) update({ count: count as number, loading: false });
+  else markOnlineCountUnavailable();
+}
+
+/** A failed refresh keeps the last known count; only a count never received turns into an error. */
+export function markOnlineCountUnavailable() {
+  if (snapshot.loading) update({ count: snapshot.count, loading: false });
 }

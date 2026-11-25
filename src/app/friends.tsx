@@ -1,6 +1,6 @@
 import { useTranslations } from '@/i18n/language';
-import { useEffect, useState } from 'react';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Alert, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,7 +12,7 @@ import { refreshPlayerProfile } from '@/network/profile';
 import { PlayerAvatar } from '@/components/player-avatar';
 import { AppIcon } from '@/components/app-icon';
 import { kit, Note, ScreenHeader } from '@/components/screen-kit';
-import { clearPlayerSearch, dismissInvite, FriendPlayer, inviteFriend, refreshSocial, removeFriend, requestFriend, respondFriend, searchPlayers, useSocial } from '@/network/social';
+import { clearPlayerSearch, dismissInvite, FriendPlayer, inviteFriend, pollSocialWhileVisible, refreshSocial, removeFriend, requestFriend, respondFriend, searchPlayers, useSocial } from '@/network/social';
 import { normalizeUsername } from '@/network/usernames';
 
 export default function FriendsScreen() {
@@ -27,9 +27,10 @@ export default function FriendsScreen() {
     // A first-time player may not have a Supabase session yet. Wait for the
     // anonymous/authenticated session before invoking the protected function.
     void connectRoom().then(() => refreshSocial());
-    const timer = setInterval(() => { void refreshSocial(true); }, 30_000);
-    return () => clearInterval(timer);
   }, []);
+  // Requests and invites matter most here, so this screen refreshes sooner than
+  // home; it stops once a table opens on top of it.
+  useFocusEffect(useCallback(() => pollSocialWhileVisible(30_000), []));
 
   useEffect(() => {
     const normalized = normalizeUsername(query);

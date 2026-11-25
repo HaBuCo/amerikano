@@ -27,6 +27,15 @@ function json(body: unknown, status = 200) {
   });
 }
 
+/** A profile row is rewritten at most this often (the room heartbeat uses the same 30 s). */
+const PRESENCE_TOUCH_MS = 30_000;
+/**
+ * Players seen this recently count as online. It spans the home screen's 45 s
+ * refresh plus the 30 s write throttle, with room for mobile network jitter.
+ */
+const ONLINE_WINDOW_MS = 120_000;
+const FRIEND_ONLINE_MS = 150_000;
+
 const pair = (a: string, b: string) => a < b ? [a, b] as const : [b, a] as const;
 
 Deno.serve(async (request) => {
@@ -50,22 +59,27 @@ Deno.serve(async (request) => {
     const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
     const command = await request.json() as Command;
     if (!command || typeof command.type !== 'string') throw new Error('Geçersiz istek.');
-    const presenceUpdate = await admin.from('profiles').update({ last_active_at: new Date().toISOString() }).eq('user_id', user.id);
+    // Every call marks the player active, but the row is written at most every
+    // PRESENCE_TOUCH_MS: a burst of friend actions should not rewrite it each time.
+    const presenceUpdate = await admin.from('profiles').update({ last_active_at: new Date().toISOString() })
+      .eq('user_id', user.id).lt('last_active_at', new Date(Date.now() - PRESENCE_TOUCH_MS).toISOString());
     const senderName = async () => {
       const { data } = await admin.from('profiles').select('username').eq('user_id', user.id).maybeSingle();
       return String(data?.username || 'Bir oyuncu');
     };
 
-    if (command.type === 'presence') {
-      if (presenceUpdate.error) throw presenceUpdate.error;
-      // A short grace period absorbs mobile network jitter without counting
-      // accounts that merely exist or have left the app for a long time.
-      const activeSince = new Date(Date.now() - 60_000).toISOString();
+    const onlineCount = async () => {
       const { count, error } = await admin.from('profiles')
         .select('user_id', { count: 'exact', head: true })
-        .gte('last_active_at', activeSince);
+        .gte('last_active_at', new Date(Date.now() - ONLINE_WINDOW_MS).toISOString());
       if (error || count === null) throw error ?? new Error('Çevrim içi sayısı alınamadı.');
-      return json({ onlineCount: count });
+      return count;
+    };
+
+    // Kept for app versions that still ask for the count on its own; newer ones read it from `list`.
+    if (command.type === 'presence') {
+      if (presenceUpdate.error) throw presenceUpdate.error;
+      return json({ onlineCount: await onlineCount() });
     }
 
     if (command.type === 'leaderboard') {
@@ -81,7 +95,9 @@ Deno.serve(async (request) => {
 
     const list = async () => {
       const now = new Date();
-      const [{ data: me }, { data: relations, error: relationError }, { data: inviteRows, error: inviteError }] = await Promise.all([
+      const [online, { data: me }, { data: relations, error: relationError }, { data: inviteRows, error: inviteError }] = await Promise.all([
+        // The home screen's online count rides on the friends refresh instead of a call of its own.
+        onlineCount().catch(() => null),
         admin.from('profiles').select('friend_code, username').eq('user_id', user.id).single(),
         admin.from('friendships').select('user_low, user_high, requested_by, status, created_at')
           .or(`user_low.eq.${user.id},user_high.eq.${user.id}`),
@@ -136,7 +152,7 @@ Deno.serve(async (request) => {
           level: Math.floor(Math.sqrt(Math.max(0, profile?.experience ?? 0) / 100)) + 1,
           gamesPlayed: profile?.games_played ?? 0,
           wins: profile?.wins ?? 0,
-          online: profile?.last_active_at ? now.getTime() - Date.parse(profile.last_active_at) < 90_000 : false,
+          online: profile?.last_active_at ? now.getTime() - Date.parse(profile.last_active_at) < FRIEND_ONLINE_MS : false,
           roomCode: friendRoom.get(id) ?? null,
         };
       };
@@ -163,7 +179,7 @@ Deno.serve(async (request) => {
         }] : [];
       });
 
-      return { friendCode: me?.friend_code ?? '', username: me?.username ?? '', friends, incoming, outgoing, invites };
+      return { friendCode: me?.friend_code ?? '', username: me?.username ?? '', friends, incoming, outgoing, invites, onlineCount: online };
     };
 
     if (command.type === 'list') return json(await list());

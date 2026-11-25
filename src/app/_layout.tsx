@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { IntroSplash } from '@/components/intro-splash';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { AppState, Pressable, Text } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
@@ -18,7 +18,7 @@ import { hasRemovedAds, hasStorePurchases, identifyPurchaser, initializePurchase
 import { refreshInventory, syncPurchases } from '@/network/store';
 import { preloadCardArt } from '@/constants/preload-card-art';
 import { useAuth } from '@/network/auth';
-import { refreshOnlinePlayerCount, resetOnlinePlayerCount } from '@/network/presence';
+import { resetOnlinePlayerCount } from '@/network/presence';
 import { NotificationBridge } from '@/notifications/notification-bridge';
 
 installGlobalErrorHandler();
@@ -67,21 +67,9 @@ export default function RootLayout() {
     });
   }, [auth.status, auth.user?.id]);
 
-  useEffect(() => {
-    resetOnlinePlayerCount();
-    if (auth.status !== 'anonymous' && auth.status !== 'signed-in') return;
-    const refresh = () => {
-      if (AppState.currentState !== 'background' && AppState.currentState !== 'inactive') {
-        void refreshOnlinePlayerCount();
-      }
-    };
-    refresh();
-    const timer = setInterval(refresh, 30_000);
-    const appState = AppState.addEventListener('change', state => {
-      if (state === 'active') refresh();
-    });
-    return () => { clearInterval(timer); appState.remove(); };
-  }, [auth.status, auth.user?.id]);
+  // The online count comes with the home screen's friends refresh; a new
+  // account starts from "loading" instead of showing the previous one's.
+  useEffect(() => { resetOnlinePlayerCount(); }, [auth.status, auth.user?.id]);
 
   return (
     <SafeAreaProvider initialMetrics={safeWindowMetrics()}>

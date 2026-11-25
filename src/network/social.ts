@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
+import { markOnlineCountUnavailable, setOnlinePlayerCount } from './presence';
 import { supabase } from './supabase';
 import { normalizeUsername } from './usernames';
 
@@ -23,6 +25,8 @@ export type RoomInvite = {
 };
 type SocialData = {
   friendCode: string;
+  /** Players active in the last two minutes; null when the server could not count them. */
+  onlineCount?: number | null;
   username: string;
   friends: FriendPlayer[];
   incoming: FriendPlayer[];
@@ -33,6 +37,7 @@ type State = SocialData & { searchResults: FriendPlayer[]; loading: boolean; sea
 
 let snapshot: State = { friendCode: '', username: '', friends: [], incoming: [], outgoing: [], invites: [], searchResults: [], loading: false, searching: false, busy: false, error: '', info: '' };
 let searchSequence = 0;
+let lastListAt = 0;
 const listeners = new Set<() => void>();
 const update = (patch: Partial<State>) => {
   snapshot = { ...snapshot, ...patch };
@@ -67,16 +72,37 @@ async function invoke(body: Record<string, unknown>) {
 
 function applyData(data: SocialData | undefined) {
   if (!data) return;
-  update({ ...data, loading: false, busy: false, error: '' });
+  const { onlineCount, ...social } = data;
+  if (onlineCount !== undefined) setOnlinePlayerCount(onlineCount);
+  update({ ...social, loading: false, busy: false, error: '' });
 }
 
 export async function refreshSocial(silent = false) {
+  lastListAt = Date.now();
   if (!silent) update({ loading: true, error: '' });
   try {
     applyData((await invoke({ type: 'list' })) ?? undefined);
   } catch (error) {
+    markOnlineCountUnavailable();
     update({ loading: false, busy: false, error: error instanceof Error ? error.message : 'Arkadaş listesi alınamadı.' });
   }
+}
+
+/** Refreshes unless another screen already did within `maxAgeMs`, e.g. right as the app opens. */
+export function refreshSocialIfStale(maxAgeMs: number) {
+  if (Date.now() - lastListAt >= maxAgeMs) void refreshSocial(true);
+}
+
+/**
+ * Keeps the friends list (and the online count riding on it) fresh while a
+ * screen is focused and the app is in the foreground. Each refresh is a paid
+ * Edge Function call, so nothing polls from screens underneath or in the background.
+ */
+export function pollSocialWhileVisible(intervalMs: number) {
+  const visible = () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
+  const timer = setInterval(() => { if (visible()) refreshSocialIfStale(intervalMs - 1_000); }, intervalMs);
+  const appState = AppState.addEventListener('change', state => { if (state === 'active') refreshSocialIfStale(15_000); });
+  return () => { clearInterval(timer); appState.remove(); };
 }
 
 export async function searchPlayers(rawQuery: string) {

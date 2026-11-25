@@ -22,7 +22,7 @@ import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { useAuth } from '@/network/auth';
 import { connectRoom } from '@/network/client';
 import { refreshPlayerProfile, usePlayerProfile } from '@/network/profile';
-import { refreshSocial, useSocial } from '@/network/social';
+import { pollSocialWhileVisible, refreshSocial, refreshSocialIfStale, useSocial } from '@/network/social';
 import { useOnlinePlayerCount } from '@/network/presence';
 import { claimDailyCoins, refreshWallet, useWallet } from '@/network/wallet';
 import { DAILY_STREAK_COINS, dailyStreakDay } from '@/game/coin-economy';
@@ -33,6 +33,8 @@ import { MODAL_ORIENTATIONS } from '@/constants/orientation';
 
 /** Set the first time the account sheet opens by itself for a guest who has finished a game. */
 const ACCOUNT_NUDGE_KEY = 'amerikano:account-nudge:v1';
+/** Friends, invites and the online count on the home screen; each refresh is one Edge Function call. */
+const HOME_SOCIAL_REFRESH_MS = 45_000;
 
 const sampleCards: Card[] = [
   { id: 'hero-1', rank: 'Q', suit: 'hearts', isJoker: false },
@@ -87,9 +89,15 @@ export default function HomeScreen() {
     // and again whenever another account signs in.
     void refreshPlayerProfile();
     void connectRoom().then(() => { void refreshSocial(true); void refreshWallet(); });
-    const timer = setInterval(() => { void refreshSocial(true); }, 30_000);
-    return () => clearInterval(timer);
   }, [auth.status, auth.user?.id]);
+
+  // The home screen stays mounted under every other screen, so it polls only
+  // while it is the one on show: friends, invites and the online count.
+  useFocusEffect(useCallback(() => {
+    if (auth.status !== 'anonymous' && auth.status !== 'signed-in') return;
+    refreshSocialIfStale(15_000);
+    return pollSocialWhileVisible(HOME_SOCIAL_REFRESH_MS);
+  }, [auth.status]));
 
   // A player new to the app is shown the training once; it can be skipped.
   useEffect(() => {
