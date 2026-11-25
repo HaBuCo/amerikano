@@ -1089,7 +1089,7 @@ export function GameTable({ game, viewerId, modeLabel, blocked, pendingDraw, can
     setPending([]);
     setHandOrder(next);
     void saveHandOrder(orderKey, next);
-    playSound('shuffle');
+    playSound('arrange');
   }
 
   function actionSound(action: GameAction): GameSound {

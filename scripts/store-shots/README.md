@@ -73,3 +73,20 @@ timers, clocks and animation frames before the app loads, so every animation is 
 
 Rooms filled with bots exist only for public quick tables, so the film says "Masa hep kurulu" (single player against bots is always
 there) and never that the app fills a friends' room. No coins, entry fees or coin prizes appear on screen.
+
+## App Store app preview (Turkish and English, 886x1920, about 24 s)
+
+Only real app footage, as Apple requires: no device frame, characters, prices or store badges. A caption band sits on top
+and the screen recording below it, at its own 1080x2340 aspect (the same as 886x1920), so no part of the UI is covered.
+
+1. `node ad2/gen-ad-states.mts <scratch>/states-ad.json`
+2. `npx expo start --web --port 8095`, copy `app-preview/capture.mjs` to a scratch folder with `playwright-core`, and for each
+   `lang` in `tr en` and scene in `home open final` run `node capture.mjs states-ad.json footage/<lang>/<scene> <scene> lang=<lang>`.
+   It is `ad2/capture-play.mjs` with English labels and the guest names Deniz / Alex.
+3. Copy `app-preview/compose.py` and `soundtrack.py` next to it with Inter's ExtraBold as `fonts/inter-3.ttf`, then per language:
+   `python compose.py <lang> footage/<lang> out/<lang>-video.mp4` (`still=<s>` renders one review frame) and
+   `python soundtrack.py out/<lang>-video.mp4.cues.json $REPO/assets/sounds out/<lang>-audio.wav`
+4. Mux: H.264 High 4.0, 30 fps, AAC 256 kbps stereo 48 kHz, `loudnorm=I=-16:TP=-1.5`, into
+   `store-assets/promo-video/<lang>/app-store/amerikano-app-preview-<lang>-886x1920.mp4`
+
+Captions live in `compose.py`. The music is written in `soundtrack.py` (electric piano, 88 bpm); the card sounds are the app's own.

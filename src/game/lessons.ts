@@ -277,7 +277,7 @@ export const LESSONS: Lesson[] = [
       { coach: 'Aldığın jokeri elde tutma, 25 ceza yazar. Onu da serine işle.', expect: { type: 'layoff', card: 'JK', onto: '5s' } },
       { coach: 'Son kartını at ve eli bitir.', expect: { type: 'discard', card: '10c' } },
     ],
-    done: 'Jokeri hem kullandın hem geri kazandın. Unutma: küt içindeki joker değiştirilemez, sadece serideki joker alınır.',
+    done: 'Jokeri hem kullandın hem geri kazandın. Unutma: kütteki jokeri yalnızca ilan edilen sembolün kartıyla geri alabilirsin.',
   },
   {
     id: 'amerikano-claim', variant: 'amerikano', title: 'Açık kart teklifi',

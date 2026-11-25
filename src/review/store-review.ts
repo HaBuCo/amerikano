@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as StoreReview from 'expo-store-review';
 import { Linking, Platform } from 'react-native';
 
-import { shouldRequestReview } from './review-policy';
+import { shouldRequestReview, type ReviewMoment } from './review-policy';
 
 const storageKey = 'amerikano:review-asked-at:v1';
 const roundsKey = 'amerikano:review-rounds:v1';
@@ -25,11 +25,18 @@ function markAsked() {
   return AsyncStorage.setItem(storageKey, String(Date.now())).catch(() => undefined);
 }
 
+async function roundsPlayed() {
+  try {
+    return Number(await AsyncStorage.getItem(roundsKey)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** Rounds finished on this device, single-player and online together. */
 async function countRound() {
   try {
-    const raw = await AsyncStorage.getItem(roundsKey);
-    const rounds = (Number(raw) || 0) + 1;
+    const rounds = await roundsPlayed() + 1;
     await AsyncStorage.setItem(roundsKey, String(rounds));
     return rounds;
   } catch {
@@ -37,9 +44,9 @@ async function countRound() {
   }
 }
 
-async function maybeRequestReview(won: boolean, roundsPlayed: number) {
+async function maybeRequestReview(moment: ReviewMoment, rounds: number) {
   try {
-    if (!shouldRequestReview({ won, roundsPlayed, lastAskedAt: await lastAskedAt(), now: Date.now() })) return;
+    if (!shouldRequestReview({ moment, roundsPlayed: rounds, lastAskedAt: await lastAskedAt(), now: Date.now() })) return;
     if (!await StoreReview.isAvailableAsync()) return;
     await markAsked();
     await StoreReview.requestReview();
@@ -47,6 +54,11 @@ async function maybeRequestReview(won: boolean, roundsPlayed: number) {
 }
 
 let scheduled: ReturnType<typeof setTimeout> | null = null;
+
+function schedule(moment: ReviewMoment, rounds: number, delayMs: number) {
+  if (scheduled) clearTimeout(scheduled);
+  scheduled = setTimeout(() => { scheduled = null; void maybeRequestReview(moment, rounds); }, delayMs);
+}
 
 /**
  * Called once per finished round. `won` marks a good moment (the player went
@@ -56,10 +68,18 @@ let scheduled: ReturnType<typeof setTimeout> | null = null;
 export function noteRoundFinished(won: boolean, delayMs: number) {
   if (!storeReviewSupported) return;
   void countRound().then((rounds) => {
-    if (!won) return;
-    if (scheduled) clearTimeout(scheduled);
-    scheduled = setTimeout(() => { scheduled = null; void maybeRequestReview(won, rounds); }, delayMs);
+    if (won) schedule('won', rounds, delayMs);
   });
+}
+
+/**
+ * Called when the player leaves a match before it ends (the menu's exit, or
+ * "main menu" between rounds). The sheet appears a moment later, over the
+ * home screen, once the policy allows.
+ */
+export function noteLeftGame(delayMs = 900) {
+  if (!storeReviewSupported) return;
+  void roundsPlayed().then(rounds => schedule('left', rounds, delayMs));
 }
 
 /** "Rate us" link: opens the store's review page directly, which a button may do. */

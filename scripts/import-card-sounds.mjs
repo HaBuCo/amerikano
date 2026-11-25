@@ -61,6 +61,16 @@ single('shuffle', 'card-shuffle', 'afade=t=out:st=1.9:d=0.4,atrim=0:2.3');
 // Dealing: four quick card slides laid over one another.
 render('deal', ['card-slide-2', 'card-slide-4', 'card-slide-6', 'card-slide-8'],
   `[0]${TRIM}[a];[1]${TRIM},adelay=110|110[b];[2]${TRIM},adelay=220|220[c];[3]${TRIM},adelay=330|330[d];[a][b][c][d]amix=inputs=4:normalize=0,${BODY}`, -2);
+// Auto-arrange: a short slide, then a rising run of taps and a firm last
+// click, so sorting your hand sounds nothing like shuffling the deck.
+const TAP = `${TRIM},${BODY},atrim=0:0.2,afade=t=in:d=0.003,afade=t=out:st=0.12:d=0.08`;
+render('arrange', ['card-slide-1', 'card-place-1', 'card-place-1', 'card-place-1', 'card-place-1'],
+  `[0]${TRIM},${BODY},atrim=0:0.2,afade=t=in:d=0.004,afade=t=out:st=0.1:d=0.1,volume=0.75[s];` +
+  `[1]${TAP},asetrate=48510,aresample=44100,adelay=100|100,volume=0.5[a];` +
+  `[2]${TAP},asetrate=46305,aresample=44100,adelay=170|170,volume=0.6[b];` +
+  `[3]${TAP},asetrate=45000,aresample=44100,adelay=240|240,volume=0.7[c];` +
+  `[4]${TAP},adelay=330|330[d];` +
+  `[s][a][b][c][d]amix=inputs=5:normalize=0,atrim=0:0.55,afade=t=out:st=0.47:d=0.08`, -2);
 // A prize landing: a handful of chips, then two settling on the stack.
 render('coins', ['chips-handle-2', 'chips-stack-2', 'chips-stack-4'],
   `[0]${TRIM}[a];[1]${TRIM},adelay=260|260[b];[2]${TRIM},adelay=470|470[c];[a][b][c]amix=inputs=3:normalize=0,${BODY}`, -2);

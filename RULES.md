@@ -44,15 +44,17 @@ Bu, uygulamamızın seçilmiş kural setidir; evrensel bir standart iddiası de�
   açık kart yerde kalır. Ardından asıl sıradaki oyuncu kapalı kartını çeker.
 - Çevrim içi karar süresi kişi başına 8 saniyedir; sunucu süresi dolanı pas geçirir.
   Yerel modda insan oyuncu al/pas seçeneğine basar; botlar otomatik karar verir.
-- Ceza kartını ve asıl oyuncunun kartını karşılayacak iki kapalı kart yoksa
-  önce eski atıklar (en üst açık kart hariç) karıştırılır. Yine yetersizse ceza teklifi
-  açılmaz; mevcut tek kapalı kart normal çekilir.
-- Atıklar bir kez karıştırılıp yeni kapalı deste yapıldıktan sonra bu deste de tükenirse
-  el çıkmaz olarak sona erer. Kazanan olmaz; herkesin elinde kalan kartlar normal ceza
-  puanı olarak yazılır ve sonraki ele geçilir.
+- Ceza teklifi yalnızca kapalı destede ceza kartını ve asıl oyuncunun kartını karşılayacak
+  en az iki kart varken açılır. Kapalı deste tamamen boşsa önce eski atıklar (en üst açık
+  kart hariç) karıştırılıp yeni kapalı deste yapılır; destede tek kart kalmışsa teklif
+  açılmaz ve o kart normal çekilir.
+- Kapalı deste her tükendiğinde en üstteki açık kart yerde kalır; altındaki atıklar
+  karıştırılıp yeni kapalı deste yapılır. Bu gerektiği kadar tekrarlanır ve el devam eder.
+  (Çıkmazla biten el yalnız Contract Rummy'de vardır: deste 3 kez yenilendikten sonra
+  el kazanansız biter ve herkesin elinde kalan kartlar yazılır.)
 - Küt: aynı değer, farklı semboller; 3–4 kart. Aynı sembolün iki kopyası aynı kütte olmaz.
-- Seri: aynı sembolden ardışık 3–13 kart. As yalnızca yüksek: Q-K-A geçerli,
-  A-2-3 ve K-A-2 geçersiz. Joker eksik kartın yerini tutar.
+- Seri: aynı sembolden ardışık 3–13 kart. As başta da sonda da kullanılır:
+  A-2-3 ve Q-K-A geçerli; K-A-2 gibi dönüşler geçersiz. Joker eksik kartın yerini tutar.
 - Kendi görevini daha önce açmış oyuncu, yerdeki jokeri tam karşılık kartıyla
   değiştirebilir ve jokeri eline alabilir. Seride kartın sembolü ve eksik değeri
   tam uymalıdır (Sinek 7–Joker–Sinek 9 için Sinek 8). Kütte joker açılırken temsil
@@ -76,3 +78,10 @@ Bu, uygulamamızın seçilmiş kural setidir; evrensel bir standart iddiası de�
 Tek oyunculu, aynı cihaz ve çevrim içi odalar aynı kural motorunu kullanır.
 Kural sürümü: amerikano-12-v5. Eski sürüm odaları diskte korunur ancak bu sürümde
 devam ettirilmez; yeni oda açılmalıdır.
+
+## Diğer oyun türleri
+
+Uygulamada Amerikano'nun yanında Klasik Rummy (`rummy-v1`) ve Contract Rummy
+(`contract-v1`) da oynanır. Bu türlerin kuralları bu dosyada değil, uygulamadaki
+"Nasıl oynanır?" ekranında (`src/app/rules.tsx`) ve kural motorunda (`src/game/`) tanımlıdır.
+Contract Rummy'de kütteki joker değiştirilemez; yalnızca serideki joker alınır.

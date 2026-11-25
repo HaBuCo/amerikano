@@ -3,7 +3,7 @@ import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { nextTake } from './takes';
 
-export type GameSound = 'tap' | 'draw' | 'place' | 'meld' | 'joker' | 'shuffle' | 'win' | 'turn' | 'error' | 'tick' | 'penalty' | 'lose' | 'deal' | 'victory' | 'coins';
+export type GameSound = 'tap' | 'draw' | 'place' | 'meld' | 'joker' | 'shuffle' | 'arrange' | 'win' | 'turn' | 'error' | 'tick' | 'penalty' | 'lose' | 'deal' | 'victory' | 'coins';
 type SoundContextValue = { enabled: boolean; toggle: () => void; play: (sound: GameSound) => void };
 const SoundContext = createContext<SoundContextValue | null>(null);
 const storageKey = 'amerikano-sound-enabled-v1';
@@ -23,6 +23,8 @@ const sources: Record<GameSound, number[]> = {
   meld: [require('../../assets/sounds/meld-1.wav'), require('../../assets/sounds/meld-2.wav')],
   joker: [require('../../assets/sounds/joker.wav')],
   shuffle: [require('../../assets/sounds/shuffle.wav')],
+  // Sorting your own hand: a short slide, then cards clicking into order.
+  arrange: [require('../../assets/sounds/arrange.wav')],
   win: [require('../../assets/sounds/win.wav')],
   turn: [require('../../assets/sounds/turn.wav')],
   error: [require('../../assets/sounds/error.wav')],

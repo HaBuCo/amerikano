@@ -21,7 +21,7 @@ import { pickOpponentNames } from '@/game/opponent-names';
 import type { Language } from '@/i18n/translate';
 import { recordSinglePlayerResult } from '@/game/single-stats';
 import { registerRoundOver, showMatchEndInterstitial } from '@/ads/interstitial';
-import { noteRoundFinished } from '@/review/store-review';
+import { noteLeftGame, noteRoundFinished } from '@/review/store-review';
 import { MODAL_ORIENTATIONS } from '@/constants/orientation';
 
 function createSingleGame(options: SingleGameOptions, language: Language) {
@@ -199,7 +199,7 @@ export default function GameScreen() {
   const view = projectGame(game, viewerId);
   if (single) view.players = view.players.map(player => player.id === viewerId ? { ...player, name: t('Sen') } : player);
   return <View style={s.gameRoot}>
-    <GameTable key={game.roundIndex + ':' + viewerId} game={view} viewerId={viewerId} modeLabel={single ? "TEK OYUNCULU" : "AYNI CİHAZDA"} blocked={single && (tutorialOpen || introFinishedRound !== game.roundIndex)} onAction={act} error={error} debugText={single ? debugText : undefined} onOpenTutorial={single ? () => setTutorialOpen(true) : undefined} canUndo={Boolean(undoGame)} onUndo={single && rulesForGame(game).undoEnabled ? () => { if (undoGame) { setGame(undoGame); setUndoGame(null); setError(''); appendDebugEvent(t("Son hamle geri alındı.")); } } : undefined} onExit={() => { if (game.phase === 'game-over') void showMatchEndInterstitial().then(() => router.replace('/')); else router.replace('/'); }} />
+    <GameTable key={game.roundIndex + ':' + viewerId} game={view} viewerId={viewerId} modeLabel={single ? "TEK OYUNCULU" : "AYNI CİHAZDA"} blocked={single && (tutorialOpen || introFinishedRound !== game.roundIndex)} onAction={act} error={error} debugText={single ? debugText : undefined} onOpenTutorial={single ? () => setTutorialOpen(true) : undefined} canUndo={Boolean(undoGame)} onUndo={single && rulesForGame(game).undoEnabled ? () => { if (undoGame) { setGame(undoGame); setUndoGame(null); setError(''); appendDebugEvent(t("Son hamle geri alındı.")); } } : undefined} onExit={() => { if (game.phase === 'game-over') void showMatchEndInterstitial().then(() => router.replace('/')); else { noteLeftGame(); router.replace('/'); } }} />
     <RoundIntro roundIndex={game.roundIndex} contractIndex={contractIndexForRound(game)} contract={contractForRound(game)} roundCount={roundCountForGame(game)} starterName={view.players[game.startingPlayerIndex]?.name ?? t("Oyuncu")} cutBonusName={view.players.find(player => player.id === game.cutBonus?.playerId)?.name} jokerRestricted={openingJokerRestricted(game)} mode={rulesForGame(game).roundIntro} enabled={single ? tutorialChecked && !tutorialOpen : visible} onComplete={single ? setIntroFinishedRound : undefined} />
     {single && <GameTutorial visible={tutorialOpen} onDone={finishTutorial} variant={variant} openingMinPoints={rulesForGame(game).openingMinPoints} roundCount={roundCountForGame(game)} claimsEnabled={rulesForGame(game).claimsEnabled && game.players.length > 2} claimSeconds={rulesForGame(game).claimTimeoutMs / 1000} jokerRestrictionRounds={rulesForGame(game).jokerOpeningRestrictionRounds} playableDiscardPenalty={rulesForGame(game).playableDiscardPenalty} />}
     <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={!single && !visible && !['round-over', 'game-over'].includes(game.phase)} animationType="none" onRequestClose={() => router.replace('/')}>

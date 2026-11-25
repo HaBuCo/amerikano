@@ -27,7 +27,7 @@ import { recommendRoomFee } from '@/game/room-recommendation';
 import { fetchLobby, type RoomActivity, type TableHighlights } from '@/network/room-activity';
 import { selectedVariant, useGameSettings } from '@/settings/game-settings';
 import { cancelOpenTableReminder, remindOpenTable } from '@/notifications/notifications';
-import { noteRoundFinished } from '@/review/store-review';
+import { noteLeftGame, noteRoundFinished } from '@/review/store-review';
 
 const BIG_TIERS = ROOM_TIERS.filter(tier => tier.fee in TABLE_BADGES);
 
@@ -236,7 +236,12 @@ export default function OnlineScreen() {
       onForfeit={() => { void forfeitRoom().then((left) => { if (left) router.replace('/'); }); }}
       onExit={() => {
         if (room.game?.phase === 'game-over') forgetRoom();
-        else { suspendRoom(); void remindOpenTable(settings.notifications, settings.language); }
+        else {
+          suspendRoom();
+          void remindOpenTable(settings.notifications, settings.language);
+          // Leaving part-way counts as a moment to ask for a review too.
+          noteLeftGame();
+        }
         router.replace('/');
       }} />
     <RoundIntro roundIndex={room.game.roundIndex} contractIndex={contractIndexForRound(room.game)} contract={contractForRound(room.game)} roundCount={roundCountForGame(room.game)} jokerRestricted={openingJokerRestricted(room.game)} starterName={room.game.players[room.game.startingPlayerIndex]?.name ?? t("Oyuncu")} cutBonusName={room.game.players.find(player => player.id === room.game?.cutBonus?.playerId)?.name} enabled={state.status === 'online'} />

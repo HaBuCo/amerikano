@@ -1403,7 +1403,7 @@ export const english: Record<string, string> = {
   "7♥'yi kendi 4-5-6♥ serine işle.": "Add the 7♥ to your 4-5-6♥ run.",
   "Elinde tek kart kaldı. Onu at: el biter ve bu eli sen kazanırsın.": "One card left. Discard it: the deal ends and it's yours.",
   "Jokerle seri aç, rakibin serisindeki jokeri al ve kullan.": "Meld a run with a Joker, then take the Joker from your opponent's run and use it.",
-  "Jokeri hem kullandın hem geri kazandın. Unutma: küt içindeki joker değiştirilemez, sadece serideki joker alınır.": "You used a Joker and won one back. Remember: a Joker in a set stays there; only a Joker in a run can be taken.",
+  "Jokeri hem kullandın hem geri kazandın. Unutma: kütteki jokeri yalnızca ilan edilen sembolün kartıyla geri alabilirsin.": "You used a Joker and won one back. Remember: a Joker in a set can only be taken back with the card of the suit it was declared as.",
   "Joker her kartın yerine geçer ama elde kalırsa 25 ceza yazar. İlk beş elde açılışta kullanılamaz; bu el 7. el, kullanabilirsin.": "A Joker stands in for any card, but left in hand it costs 25. It can't be used in the first five contracts; this is deal 7, so go ahead.",
   "Görev dörtlü seri. 5♠ 6♠ 8♠ ve jokeri seç: joker 7♠ olur. Masaya aç.": "The contract is a run of four. Select 5♠ 6♠ 8♠ and the Joker, which becomes the 7♠. Meld them.",
   "5♠ 6♠ joker 8♠: dördünü birlikte aç.": "5♠ 6♠ Joker 8♠: meld all four together.",
