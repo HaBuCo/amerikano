@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { enforceRateLimit, publicErrorMessage } from '../_shared/guard.ts';
 import { sendPush, tokensFor } from '../_shared/push.ts';
+import { authenticatedUserId } from '../_shared/auth.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -53,8 +54,9 @@ Deno.serve(async (request) => {
       global: { headers: { Authorization: authorization } },
       auth: { persistSession: false },
     });
-    const { data: { user }, error: authError } = await authClient.auth.getUser();
-    if (authError || !user) return json({ error: 'Oturum süresi doldu.' }, 401);
+    const userId = await authenticatedUserId(authClient, authorization);
+    if (!userId) return json({ error: 'Oturum süresi doldu.' }, 401);
+    const user = { id: userId };
 
     const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
     const command = await request.json() as Command;

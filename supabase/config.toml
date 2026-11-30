@@ -5,12 +5,12 @@ enabled = true
 enable_anonymous_sign_ins = true
 
 [functions.room]
-# Authentication is checked inside the function with auth.getUser(). This keeps
+# Authentication is checked inside the function with auth.getClaims(). This keeps
 # the function compatible with Supabase's current JWT signing-key transition.
 verify_jwt = false
 
 [functions.social]
-# The function validates the bearer token with auth.getUser before every command.
+# The function validates the bearer token with auth.getClaims before every command.
 verify_jwt = false
 
 [functions.telemetry]

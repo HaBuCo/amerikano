@@ -6,6 +6,7 @@ import { QUICK_ROOM_MINIMUM, QUICK_ROOM_BOT_WAIT_MS, quickRoomStartsAt } from '.
 import { botAction } from '../../../src/game/bot.ts';
 import { projectGame } from '../../../src/game/view.ts';
 import type { GameAction, GameState, GameVariant } from '../../../src/game/types.ts';
+import { authenticatedUserId } from '../_shared/auth.ts';
 import { enforceRateLimit, publicErrorMessage } from '../_shared/guard.ts';
 import { sendPush } from '../_shared/push.ts';
 import { ECONOMY_VERSION, isRoomEntryFee, RESCUE_BELOW, RESCUE_COINS, ROOM_TIERS } from '../../../src/game/coin-economy.ts';
@@ -17,6 +18,19 @@ const ENGLISH_TIER_NAMES: Record<string, string> = {
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+type RoomRecord = {
+  id: string; code: string; host_id: string; ruleset: string; revision: number; status: string;
+  visibility: string | null; updated_at: string; quick_three_since: string | null; quick_four_since: string | null;
+  entry_fee: number; coin_pot: number | string; coin_match_no: number; result_recorded: boolean;
+};
+type RoomSnapshot = {
+  member: boolean;
+  room?: (RoomRecord & { room_states: { state: GameState } | null }) | null;
+  members?: { user_id: string; display_name: string; ready: boolean; seat: number; last_seen_at: string; joined_at: string }[];
+  bots?: { id: string; display_name: string; avatar_key: string | null; created_at: string }[];
+  profiles?: { user_id: string; username: string | null; avatar_key: string | null; experience: number | null; games_played: number | null; wins: number | null }[];
 };
 
 type Command =
@@ -119,8 +133,9 @@ Deno.serve(async (request) => {
       global: { headers: { Authorization: authorization } },
       auth: { persistSession: false },
     });
-    const { data: { user }, error: authError } = await authClient.auth.getUser();
-    if (authError || !user) return reply({ error: 'Oturum süresi doldu.' }, 401);
+    const userId = await authenticatedUserId(authClient, authorization);
+    if (!userId) return reply({ error: 'Oturum süresi doldu.' }, 401);
+    const user = { id: userId };
 
     const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
     const command = await request.json() as Command;
@@ -132,11 +147,6 @@ Deno.serve(async (request) => {
     // Request-local only: never attach authoritative hands to a response.
     const loadedStates = new Map<string, GameState | undefined>();
     const touchedRooms = new Set<string>();
-    const readProfiles = async (memberIds: string[]) => memberIds.length
-      ? await admin.from('profiles').select('user_id, username, avatar_key, experience, games_played, wins').in('user_id', memberIds)
-      : { data: [], error: null };
-    const profileCache = new Map<string, Awaited<ReturnType<typeof readProfiles>>>();
-
     const accountName = async () => {
       const { data, error } = await admin.from('profiles').select('username').eq('user_id', user.id).single();
       if (error || !data?.username) throw new Error('Kullanıcı adın alınamadı. Profilini kontrol edip tekrar dene.');
@@ -144,62 +154,24 @@ Deno.serve(async (request) => {
     };
 
     const roomView = async (roomId: string) => {
-      const now = new Date().toISOString();
-      const readRoom = () => admin.from('rooms')
-        // The FK is one-to-one: PostgREST reads revision and private state in a
-        // single database snapshot. Separate reads can pair an old revision with
-        // a newly committed hand, causing rejected moves and apparent freezes.
-        .select('id, code, host_id, ruleset, revision, status, visibility, updated_at, quick_three_since, quick_four_since, entry_fee, coin_pot, coin_match_no, result_recorded, room_states(state)')
-        .eq('id', roomId)
-        .gt('expires_at', now)
-        .maybeSingle();
-      const [touch, firstRoom] = await Promise.all([
-        touchedRooms.has(roomId)
-          ? Promise.resolve(null)
-          : admin.rpc('touch_online_room_member', { p_room_id: roomId, p_user_id: user.id }),
-        readRoom(),
-      ]);
-      if (touch) {
-        if (touch.error) throw touch.error;
-        if (!touch.data) throw new Error('Bu odada değilsin.');
-        touchedRooms.add(roomId);
-      }
-      let { data: activeRoom, error: activeRoomError } = firstRoom;
-      if (activeRoomError) throw activeRoomError;
-      if (!activeRoom) {
-        await admin.from('rooms').delete().eq('id', roomId).lt('expires_at', now);
-        throw new Error('Oda bulunamadı veya süresi doldu.');
-      }
-
-      if (activeRoom.visibility === 'public' && activeRoom.status === 'waiting') {
-        // Playing tables do not need a lobby row lock on every move/fetch.
-        const timerResult = await admin.rpc('refresh_quick_room_timer', { p_room_id: roomId });
-        if (timerResult.error) throw timerResult.error;
-        ({ data: activeRoom, error: activeRoomError } = await readRoom());
-        if (activeRoomError) throw activeRoomError;
-        if (!activeRoom) throw new Error('Oda bulunamadı veya süresi doldu.');
-        await admin.from('room_members').update({ ready: true }).eq('room_id', roomId).eq('ready', false);
-      }
-
-      const [roomResult, membersResult, botsResult] = await Promise.all([
-        Promise.resolve({ data: activeRoom, error: null }),
-        admin.from('room_members').select('user_id, display_name, ready, seat, last_seen_at, joined_at').eq('room_id', roomId).order('seat'),
-        admin.from('room_bots').select('id, display_name, avatar_key, created_at').eq('room_id', roomId).order('created_at'),
-      ]);
-      if (roomResult.error || membersResult.error || botsResult.error) throw new Error('Oda bilgisi alınamadı.');
-      const { room_states: privateState, ...roomFields } = roomResult.data;
-      let roomRecord = roomFields;
-      // The database PK/FK makes this an object; the untyped client cannot infer
-      // relationship cardinality from the select string alone.
-      const state = (privateState as unknown as { state: GameState } | null)?.state;
+      // One RPC returns the heartbeat result, room, private state, roster and
+      // profiles from a single database snapshot: separate reads could pair an
+      // old revision with a newly committed hand, causing rejected moves.
+      const snapshotResult = await admin.rpc('read_room_snapshot', {
+        p_room_id: roomId, p_user_id: user.id, p_touch: !touchedRooms.has(roomId),
+      });
+      if (snapshotResult.error) throw snapshotResult.error;
+      const snapshot = snapshotResult.data as RoomSnapshot | null;
+      if (!snapshot?.member) throw new Error('Bu odada değilsin.');
+      touchedRooms.add(roomId);
+      if (!snapshot.room) throw new Error('Oda bulunamadı veya süresi doldu.');
+      const members = snapshot.members ?? [];
+      const { room_states: privateState, ...roomFields } = snapshot.room;
+      let roomRecord: RoomRecord = roomFields;
+      const state = privateState?.state;
       loadedStates.set(roomId, state);
-      const memberIds = membersResult.data.map((member) => member.user_id);
-      const profileKey = JSON.stringify(memberIds);
-      const profilesResult = (state?.phase !== 'game-over' && profileCache.get(profileKey)) || await readProfiles(memberIds);
-      if (profilesResult.error) throw new Error('Oyuncu bilgisi alınamadı.');
-      profileCache.set(profileKey, profilesResult);
-      const profiles = new Map((profilesResult.data ?? []).map((profile) => [profile.user_id, profile]));
-      const humanMemberViews = membersResult.data.map((member) => ({
+      const profiles = new Map((snapshot.profiles ?? []).map((profile) => [profile.user_id, profile]));
+      const humanMemberViews = members.map((member) => ({
         ...(() => {
           const profile = profiles.get(member.user_id);
           return {
@@ -217,7 +189,7 @@ Deno.serve(async (request) => {
         botControlled: state?.botControlledPlayerIds?.includes(member.user_id) ?? false,
         isBot: false,
       }));
-      const botMemberViews = (botsResult.data ?? []).map((bot) => ({
+      const botMemberViews = (snapshot.bots ?? []).map((bot) => ({
         id: bot.id,
         name: bot.display_name,
         ready: true,
@@ -246,7 +218,7 @@ Deno.serve(async (request) => {
       const connectedCount = memberViews.filter((member) => member.connected).length;
       const publicWaiting = roomRecord.status === 'waiting' && roomRecord.visibility === 'public';
       const startsAt = publicWaiting ? quickRoomStartsAt(connectedCount, roomRecord.quick_three_since, roomRecord.quick_four_since) : undefined;
-      const joinedAt = membersResult.data.find(member => member.user_id === user.id)?.joined_at;
+      const joinedAt = members.find(member => member.user_id === user.id)?.joined_at;
       const botFillAvailableAt = publicWaiting && connectedCount < QUICK_ROOM_MINIMUM && joinedAt
         ? Date.parse(joinedAt) + QUICK_ROOM_BOT_WAIT_MS : undefined;
       let myPrize = 0;

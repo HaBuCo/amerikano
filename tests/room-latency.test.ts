@@ -68,8 +68,31 @@ function fixture(options: { outsider?: boolean; stateError?: boolean; conflict?:
     from: (table: string) => new Query(table),
     rpc: async (name: string, args: Record<string, unknown>) => {
       calls.push(name);
-      if (name === 'touch_online_room_member') return { data: !options.outsider, error: null };
-      if (name === 'refresh_quick_room_timer') { revision++; return { data: null, error: null }; }
+      if (name === 'read_room_snapshot') {
+        // Mirrors public.read_room_snapshot: heartbeat first, then the timer
+        // refresh for public waiting tables, then one consistent read.
+        if (args.p_touch) {
+          calls.push('touch');
+          if (options.outsider) return { data: { member: false }, error: null };
+        }
+        if (options.stateError) return { data: null, error: { message: 'database unavailable' } };
+        if (options.waiting) { calls.push('refresh_quick_room_timer'); revision++; }
+        const room = { id: 'room', code: 'ABC123', host_id: 'one', ruleset: 'amerikano', revision,
+          status: options.waiting ? 'waiting' : 'playing', visibility: options.waiting ? 'public' : 'private',
+          updated_at: new Date().toISOString(), quick_three_since: null, quick_four_since: null,
+          entry_fee: 0, coin_pot: 0, coin_match_no: 0, result_recorded: false,
+          room_states: options.waiting ? null : { state: structuredClone(stored) } };
+        const snapshot = { member: true, room, members: structuredClone(members), bots: [],
+          profiles: members.map(member => ({ user_id: member.user_id, username: member.display_name,
+            avatar_key: 'emerald', experience: 0, games_played: 0, wins: 0 })) };
+        if (options.concurrentRead) {
+          // Another transaction commits right after this snapshot. A separate
+          // state read would now see a new hand with the old revision.
+          stored.players.find(player => player.id === viewer)!.hand.push(stored.stock.pop()!);
+          revision++;
+        }
+        return { data: snapshot, error: null };
+      }
       if (name === 'claim_waiting_table_push') return { data: [], error: null };
       if (name === 'commit_room_state') {
         if (requests.has(String(args.command_id))) return { data: revision, error: null };
@@ -93,7 +116,7 @@ function fixture(options: { outsider?: boolean; stateError?: boolean; conflict?:
     Deno: { env: { get: () => 'configured' }, serve: (callback: typeof handler) => { handler = callback; } },
     require: (name: string) => name.startsWith('npm:')
       ? { createClient: (_url: string, _key: string, config: { global?: unknown }) => config.global
-        ? { auth: { getUser: async () => ({ data: { user: { id: viewer } }, error: null }) } } : admin }
+        ? { auth: { getClaims: async () => ({ data: { claims: { sub: viewer, role: 'authenticated' } }, error: null }) } } : admin }
       : name.endsWith('guard.ts') ? { publicErrorMessage: (error: Error) => error.message, enforceRateLimit: async () => {} }
         : nativeRequire(name),
   });
@@ -115,13 +138,12 @@ test('draw reads atomic room snapshots before and after commit, keeps hands priv
   assert.ok(response.body.room.game.players.filter((player: { id: string }) => player.id !== f.viewer).every((player: { hand: unknown[] }) => player.hand.length === 0));
   assert.equal('stock' in response.body.room.game, false);
   assert.equal('loadedStates' in response.body, false);
-  assert.equal(f.calls.filter(call => call === 'rooms:read').length, 2);
-  assert.equal(f.calls.includes('room_states:read'), false);
+  // One snapshot before and one after the commit; no separate table reads.
+  assert.equal(f.calls.filter(call => call === 'read_room_snapshot').length, 2);
+  assert.equal(f.calls.some(call => call.endsWith(':read')), false);
   assert.equal('room_states' in response.body.room, false);
-  assert.equal(f.calls.filter(call => call === 'touch_online_room_member').length, 1);
-  assert.equal(f.calls.filter(call => call === 'room_members:read').length, 2);
+  assert.equal(f.calls.filter(call => call === 'touch').length, 1);
   assert.equal(f.calls.includes('profiles:write'), false);
-  assert.equal(f.calls.filter(call => call === 'profiles:read').length, 1);
   assert.equal(f.calls.includes('refresh_quick_room_timer'), false);
   assert.equal(typeof response.body.serverMs, 'number');
 });
@@ -129,10 +151,8 @@ test('draw reads atomic room snapshots before and after commit, keeps hands priv
 test('unchanged fetch reuses the private state already read for the view', async () => {
   const f = fixture();
   assert.equal((await f.invoke({ type: 'fetch' })).status, 200);
-  assert.equal(f.calls.filter(call => call === 'rooms:read').length, 1);
-  assert.equal(f.calls.includes('room_states:read'), false);
-  assert.equal(f.calls.filter(call => call === 'room_members:read').length, 1);
-  assert.equal(f.calls.includes('profiles:write'), false);
+  // The whole fetch is one Edge Function call plus one database request.
+  assert.deepEqual(f.calls, ['read_room_snapshot', 'touch']);
 });
 
 test('a concurrent commit cannot pair an older room revision with the newer hand', async () => {
@@ -160,7 +180,7 @@ test('outsiders cannot read private state; database failures and revision confli
     const response = await f.invoke({ type: 'action', revision: 10, requestId: 'draw-1', action: { type: 'draw', source: 'stock' } });
     assert.equal(response.status, 400);
     assert.equal(response.body.room, undefined);
-    if (options.outsider) assert.equal(f.calls.includes('room_states:read'), false);
+    if (options.outsider) assert.equal(f.calls.includes('commit_room_state'), false);
   }
 });
 

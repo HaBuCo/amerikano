@@ -54,7 +54,7 @@ function fixture(authenticated = true, myLastActiveMs = 180_000) {
     Deno: { env: { get: () => 'configured' }, serve: (callback: typeof handler) => { handler = callback; } },
     require: (name: string) => name.startsWith('npm:')
       ? { createClient: (_url: string, _key: string, config: { global?: unknown }) => config.global
-        ? { auth: { getUser: async () => ({ data: { user: authenticated ? { id: 'me' } : null }, error: null }) } }
+        ? { auth: { getClaims: async () => ({ data: authenticated ? { claims: { sub: 'me', role: 'authenticated' } } : null, error: null }) } }
         : admin }
       : name.endsWith('guard.ts') ? { publicErrorMessage: (error: Error) => error.message, enforceRateLimit: async () => {} }
         : nativeRequire(name),
