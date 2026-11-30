@@ -240,7 +240,7 @@ test('a hung recovery fetch releases busy but blocks moves until a later refresh
   f.client.forgetRoom();
 });
 
-test('a subscribed playing table recovers a missed broadcast within six seconds', async () => {
+test('a subscribed playing table polls every 20 seconds, not every few, and still recovers a missed broadcast', async () => {
   let revision = 10;
   const f = fixture({ fakeTimers: true, fetch: async () => {
     const result = success(revision);
@@ -250,10 +250,29 @@ test('a subscribed playing table recovers a missed broadcast within six seconds'
   await f.client.connectRoom();
   f.subscriptions[0]('SUBSCRIBED');
   await flush();
+  const fetchesAfterSubscribe = f.calls.filter(call => call === 'fetch').length;
   revision = 11;
-  f.advance(6000);
+  // Heartbeat ticks every 3 s; a healthy channel must not poll at 6 s or 18 s.
+  for (const step of [6000, 12000]) {
+    f.advance(step);
+    for (const interval of [...f.intervals.values()]) interval.callback();
+    await flush();
+  }
+  assert.equal(f.calls.filter(call => call === 'fetch').length, fetchesAfterSubscribe);
+  assert.equal(f.client.useRoom().room.revision, 10);
+  f.advance(2000);
   for (const interval of [...f.intervals.values()]) interval.callback();
   await flush();
+  assert.equal(f.calls.filter(call => call === 'fetch').length, fetchesAfterSubscribe + 1);
   assert.equal(f.client.useRoom().room.revision, 11);
   f.client.forgetRoom();
+});
+
+test('20 s polls keep presence well inside the 45 s window even after one failed poll', () => {
+  // A failed poll switches to recovery polling. Worst gap between successful
+  // heartbeats: healthy interval + 3 s tick + request timeout + recovery poll.
+  const source = readFileSync(new URL('../src/network/client.ts', import.meta.url), 'utf8');
+  const constant = (name: string) => Number(new RegExp(`${name} = ([\\d_]+)`).exec(source)![1].replace(/_/g, ''));
+  const worstGap = constant('HEALTHY_POLL_MS') + 3_000 + constant('REQUEST_TIMEOUT_MS') + constant('RECOVERY_POLL_MS');
+  assert.ok(worstGap < 45_000, `worst presence gap ${worstGap} ms`);
 });

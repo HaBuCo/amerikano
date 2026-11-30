@@ -26,6 +26,14 @@ let roomSession = 0;
 let lastRefreshAt = 0;
 let appActive = AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
 const REQUEST_TIMEOUT_MS = 8_000;
+// Realtime announces every committed change, so the poll only covers a missed
+// broadcast and keeps last_seen_at inside the server's 45 s presence window.
+// Every poll is a billed Edge Function call: polling a playing table every 6 s
+// was most of the Supabase free-plan quota. A missed broadcast also heals when
+// the player moves (a stale revision is rejected and re-read) or at the turn
+// deadline. While Realtime is recovering, poll promptly instead.
+const HEALTHY_POLL_MS = 20_000;
+const RECOVERY_POLL_MS = 3_000;
 let sequence = 0;
 const listeners = new Set<() => void>();
 const storageKey = 'amerikano-supabase-room-v1';
@@ -210,10 +218,7 @@ async function listenToRoom(nextRoomId: string) {
   update({ realtimeReady: false });
   heartbeatTimer = setInterval(() => {
     if (nextRoomId !== roomId || !appActive) return;
-    // While Realtime is recovering, poll promptly instead of leaving the table
-    // frozen until the ordinary presence heartbeat.
-    const refreshEvery = !snapshot.realtimeReady || snapshot.status !== 'online' ? 3_000
-      : snapshot.room?.status === 'playing' ? 6_000 : 20_000;
+    const refreshEvery = !snapshot.realtimeReady || snapshot.status !== 'online' ? RECOVERY_POLL_MS : HEALTHY_POLL_MS;
     if (Date.now() - lastRefreshAt >= refreshEvery) requestRefresh();
     ensureRoomChannel();
   }, 3_000);
