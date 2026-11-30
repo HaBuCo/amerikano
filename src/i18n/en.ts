@@ -1501,5 +1501,21 @@ export const english: Record<string, string> = {
   "Eğitim": "Training",
   "Hoş geldin! Birkaç kısa dersle kuralları oynayarak öğren. İstersen geç, sonra ana sayfadan açabilirsin.": "Welcome! Learn the rules by playing a few short lessons. You can skip this and open it later from the home screen.",
   "Şimdilik geç": "Skip for now",
-  "Kartlar dağıtılıyor…": "Dealing the cards…"
+  "Kartlar dağıtılıyor…": "Dealing the cards…",
+  "Video izle, günlük hediyeni ikiye katla: +{0} coin": "Watch a video to double your daily gift: +{0} coins",
+  "Hediyeni ikiye katla": "Double your gift",
+  "Kısa bir video izle, +{0} coin daha al": "Watch a short video for +{0} more coins",
+  "Açılıyor…": "Opening…",
+  "Pottan %{0} masa payı düşüldü.": "A {0}% table fee was taken from the pot.",
+  "Video açılıyor…": "Opening video…",
+  "▶ Video izle, kazancını katla: +{0} coin": "▶ Watch a video to double your win: +{0} coins",
+  "Kurtarma coin'ini ikiye katla": "Double your top-up",
+  "Kısa bir video izle, {0} coin daha al.": "Watch a short video for {0} more coins.",
+  "Masaya dönmen için günde bir kez {0} coin hediye; video izlersen {1} coin daha.": "Once a day, {0} free coins to get you back to the table, and {1} more if you watch a video.",
+  "▶ Video izle: +{0} coin": "▶ Watch a video: +{0} coins",
+  "Giriş ücreti oyun başlayınca kesilir. Pottan %{0} masa payı düşülür. Botlar coin kazanmaz.": "The entry fee is charged when play begins. The table keeps {0}% of the pot. Bots earn no coins.",
+  "Bu video ödülünü zaten aldın.": "You've already collected this video reward.",
+  "Bugünkü kazanç katlama hakların bitti. Yarın tekrar gel.": "You've used today's win doublers. Come back tomorrow.",
+  "Bu ödül şu anda alınamıyor.": "This reward isn't available right now.",
+  "Video ödülü alınamadı.": "Could not collect the video reward."
 };

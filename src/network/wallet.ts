@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react';
+import { REWARDED_ADS_ENABLED } from '@/ads/config';
 import { supabase } from './supabase';
 
 type WalletState = {
   userId: string | null; balance: number | null; dailyClaimedOn: string | null; dailyStreak: number;
-  rescueClaimedOn: string | null; loading: boolean; claiming: boolean; error: string;
+  rescueClaimedOn: string | null; dailyBonusOn: string | null; rescueBonusOn: string | null;
+  loading: boolean; claiming: boolean; error: string;
 };
-let snapshot: WalletState = { userId: null, balance: null, dailyClaimedOn: null, dailyStreak: 0, rescueClaimedOn: null, loading: false, claiming: false, error: '' };
+let snapshot: WalletState = { userId: null, balance: null, dailyClaimedOn: null, dailyStreak: 0, rescueClaimedOn: null, dailyBonusOn: null, rescueBonusOn: null, loading: false, claiming: false, error: '' };
 let requestSequence = 0;
 const listeners = new Set<() => void>();
 function update(patch: Partial<WalletState>) {
@@ -36,7 +38,8 @@ export function refreshWallet() {
     if (request === requestSequence) update({
       userId: session.session.user.id, balance: data ? Number(data.balance) : null,
       dailyClaimedOn: data?.daily_claimed_on ?? null, dailyStreak: Number(data?.daily_streak ?? 0),
-      rescueClaimedOn: data?.rescue_claimed_on ?? null, error: '',
+      rescueClaimedOn: data?.rescue_claimed_on ?? null,
+      dailyBonusOn: data?.daily_bonus_on ?? null, rescueBonusOn: data?.rescue_bonus_on ?? null, error: '',
     });
   })().catch(error => {
     if (request === requestSequence) update({ error: error instanceof Error ? error.message : 'Coin bakiyesi alınamadı.' });
@@ -44,12 +47,16 @@ export function refreshWallet() {
   return loading;
 }
 
-/** The once-a-day top-up for a player who cannot afford the smallest table. */
+/**
+ * The once-a-day top-up for a player who cannot afford the smallest table.
+ * Where a rewarded video can be offered, the server pays half now and the
+ * other half after the video (see claimAdBonus).
+ */
 export async function claimRescueCoins() {
   if (!supabase || snapshot.claiming) return;
   update({ claiming: true, error: '' });
   try {
-    const { data, error } = await supabase.functions.invoke<{ coins?: number; error?: string }>('room', { body: { type: 'claim-rescue' } });
+    const { data, error } = await supabase.functions.invoke<{ coins?: number; error?: string }>('room', { body: { type: 'claim-rescue', withAdBonus: REWARDED_ADS_ENABLED } });
     if (error || data?.error) throw new Error(data?.error || error?.message || "Kurtarma coin'i alınamadı.");
     await refreshWallet();
   } catch (error) {

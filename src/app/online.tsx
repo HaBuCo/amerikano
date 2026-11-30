@@ -14,6 +14,9 @@ import { RoundIntro } from '@/components/round-intro';
 import { palette as p } from '@/constants/palette';
 import { refreshPlayerProfile, usePlayerProfile } from '@/network/profile';
 import { claimRescueCoins, refreshWallet, useWallet } from '@/network/wallet';
+import { claimAdBonus, useAdBonus } from '@/network/ad-bonus';
+import { REWARDED_ADS_ENABLED } from '@/ads/config';
+import { preloadRewarded } from '@/ads/rewarded';
 import { buyProduct, useStore } from '@/network/store';
 import { fetchStoreOffers, type StoreOffer } from '@/purchases/purchases';
 import { coinPackForGap, COIN_PACKS } from '@/store/catalog';
@@ -22,7 +25,7 @@ import { contractForRound, contractIndexForRound, openingJokerRestricted, roundC
 import { QUICK_ROOM_TARGET } from '@/game/quick-room';
 import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { GameAction, type GameVariant } from '@/game/types';
-import { RESCUE_BELOW, RESCUE_COINS, ROOM_TIERS, TABLE_BADGES, type RoomEntryFee } from '@/game/coin-economy';
+import { HOUSE_CUT_PERCENT, RESCUE_BELOW, RESCUE_COINS, RESCUE_FREE_COINS, ROOM_TIERS, TABLE_BADGES, winAdBonus, type RoomEntryFee } from '@/game/coin-economy';
 import { recommendRoomFee } from '@/game/room-recommendation';
 import { fetchLobby, type RoomActivity, type TableHighlights } from '@/network/room-activity';
 import { selectedVariant, useGameSettings } from '@/settings/game-settings';
@@ -47,6 +50,7 @@ export default function OnlineScreen() {
   const reactions = useReactions();
   const profileState = usePlayerProfile();
   const wallet = useWallet();
+  const adBonus = useAdBonus();
   const { settings } = useGameSettings();
   const variant = selectedVariant(settings);
   const VARIANT_LABELS: Record<GameVariant, string> = { amerikano: t("Amerikano"), rummy: t("Klasik Rummy"), contract: t("Contract Rummy") };
@@ -213,10 +217,20 @@ export default function OnlineScreen() {
   const gapPack = gap > 0 ? coinPackForGap(gap) : null;
   const gapOffer = gapPack ? offers[gapPack.productId] : undefined;
   const outOfCoins = wallet.balance !== null && wallet.balance < RESCUE_BELOW;
-  const rescuedToday = wallet.rescueClaimedOn === new Date(clock).toISOString().slice(0, 10);
+  const today = new Date(clock).toISOString().slice(0, 10);
+  const rescuedToday = wallet.rescueClaimedOn === today;
+  // With videos available the rescue is paid in two halves: free, then after a video.
+  const rescueFreeCoins = REWARDED_ADS_ENABLED ? RESCUE_FREE_COINS : RESCUE_COINS;
+  const rescueBonusReady = REWARDED_ADS_ENABLED && rescuedToday && wallet.rescueBonusOn !== today;
+  // A settled paid win can be doubled once with a video (capped on the server too).
+  const winKey = room?.code ?? null;
+  const winBonusCoins = REWARDED_ADS_ENABLED && room?.game?.phase === 'game-over' && room.entryFee > 0 && room.coinSettled
+    && adBonus.claimedWinFor !== winKey ? winAdBonus(room.entryFee, room.myPrize) : 0;
+  const videoOffered = rescueBonusReady || winBonusCoins > 0;
   const bigTables = BIG_TIERS.map(tier => ({ tier, players: highlights?.playing.find(item => item.entryFee === tier.fee)?.players ?? 0 }));
   const bigWins = highlights?.bigWins ?? [];
   const needsOffers = gap > 0 && Platform.OS !== 'web';
+  useEffect(() => { if (videoOffered) preloadRewarded(); }, [videoOffered]);
   useEffect(() => {
     if (!needsOffers) return;
     let active = true;
@@ -227,6 +241,8 @@ export default function OnlineScreen() {
     <GameTable key={room.code + ':' + room.game.roundIndex} game={room.game} viewerId={room.you}
       modeLabel={`ÇEVRİM İÇİ · ${room.code}`} canAdvance={room.hostId === room.you || hostIsBot} canRematch={room.entryFee === 0 && (room.hostId === room.you || hostIsBot)}
       coinResult={room.entryFee > 0 ? { entryFee: room.entryFee, payout: room.coinSettled ? room.myPrize : null } : undefined}
+      winBonus={winBonusCoins > 0 ? { coins: winBonusCoins, busy: adBonus.busy === 'win',
+        error: adBonus.kind === 'win' ? adBonus.error : '', onClaim: () => void claimAdBonus('win', winKey ?? undefined) } : undefined}
       playerMeta={playerMeta} friendStatus={friendStatus} onAddFriend={(userId) => void addFriend(userId)} friendBusy={social.busy} reactions={reactions} reactionsReady={state.realtimeReady} onReact={sendReaction} onRematch={room.entryFee === 0 ? () => sendRoom({ type: 'rematch' }) : undefined}
       botControlled={me?.botControlled} onReclaim={() => sendRoom({ type: 'reclaim' })}
       blocked={state.status !== 'online' || state.busy} onAction={(action: GameAction) => sendAction(action)}
@@ -271,13 +287,20 @@ export default function OnlineScreen() {
       </View>}
 
       {!room ? <>
-        {outOfCoins && <View style={s.gapCard}>
-          <Text style={s.gapTitle}>{t("Coin'in bitti")}</Text>
-          <Text style={s.hint}>{rescuedToday
+        {(outOfCoins || rescueBonusReady) && <View style={s.gapCard}>
+          <Text style={s.gapTitle}>{rescueBonusReady ? t("Kurtarma coin'ini ikiye katla") : t("Coin'in bitti")}</Text>
+          <Text style={s.hint}>{rescueBonusReady
+            ? t("Kısa bir video izle, {0} coin daha al.", [RESCUE_FREE_COINS])
+            : rescuedToday
             ? t("Bugünkü kurtarma coin'ini aldın. Yarın yine gel ya da günlük hediyeni al.")
+            : REWARDED_ADS_ENABLED
+            ? t("Masaya dönmen için günde bir kez {0} coin hediye; video izlersen {1} coin daha.", [RESCUE_FREE_COINS, RESCUE_FREE_COINS])
             : t("Masaya dönmen için günde bir kez {0} coin hediye.", [RESCUE_COINS])}</Text>
           {!rescuedToday && <PrimaryButton disabled={wallet.claiming} onPress={() => void claimRescueCoins()} style={s.gapButton}
-            label={wallet.claiming ? t("İşleniyor…") : t("{0} coin al", [RESCUE_COINS])} />}
+            label={wallet.claiming ? t("İşleniyor…") : t("{0} coin al", [rescueFreeCoins])} />}
+          {rescueBonusReady && <PrimaryButton disabled={adBonus.busy !== null} onPress={() => void claimAdBonus('rescue')} style={s.gapButton}
+            label={adBonus.busy === 'rescue' ? t("Video açılıyor…") : t("▶ Video izle: +{0} coin", [RESCUE_FREE_COINS])} />}
+          {adBonus.kind === 'rescue' && !!adBonus.error && <Text style={s.hint}>{localizeMessage(adBonus.error)}</Text>}
           <SecondaryButton icon="store" label={t("Mağazaya git")} onPress={() => router.push('/store' as Href)} />
         </View>}
         {/* Waiting counts are shown on every tier card, so both screens must offer a way to sit at those public tables. */}
@@ -322,7 +345,7 @@ export default function OnlineScreen() {
             label={selectedWaiting > 0 ? t("{0} masasına katıl", [t(selectedTier.name)]) : t("{0} masasında oyna", [t(selectedTier.name)])} />
           : <PrimaryButton icon="friends" disabled={!name.trim() || busyOffline || !canAfford(selectedFee)} onPress={() => void enterRoom(name, undefined, selectedFee, variant)}
             label={t("{0} masası kur", [t(selectedTier.name)])} />}
-        <Note icon="rules">{t("Giriş ücreti oyun başlayınca kesilir. Botlar coin kazanmaz.")}</Note>
+        <Note icon="rules">{t("Giriş ücreti oyun başlayınca kesilir. Pottan %{0} masa payı düşülür. Botlar coin kazanmaz.", [HOUSE_CUT_PERCENT])}</Note>
         {gap > 0 && !outOfCoins && <View style={s.gapCard}>
           <Text style={s.gapTitle}>{t("{0} masasına {1} coin kaldı", [t(selectedTier.name), gap.toLocaleString()])}</Text>
           <Text style={s.hint}>{t("Günlük hediye ve videolarla da biriktirebilirsin.")}</Text>

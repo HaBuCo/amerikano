@@ -18,6 +18,7 @@ import { arrangeHand, loadHandOrder, moveCardToIndex, reconcileHandOrder, saveHa
 import { autoArrangeHand, suggestContractGroups, suggestFinalGroups } from '@/game/auto-arrange';
 import { useGameSettings } from '@/settings/game-settings';
 import { feltGradient } from '@/store/catalog';
+import { HOUSE_CUT_PERCENT } from '@/game/coin-economy';
 import { useEquippedCosmetics } from '@/store/use-cosmetics';
 import { getHandLayout, HAND_ROW_GAP, tableCardSizes, type CardDims, type CardSize } from '@/game/hand-layout';
 import { isMeldHidden } from '@/game/meld-visibility';
@@ -38,6 +39,8 @@ type Props = {
   pendingDraw?: 'stock' | 'discard';
   canAdvance?: boolean; canRematch?: boolean; error?: string;
   coinResult?: { entryFee: number; payout: number | null };
+  /** After a paid win: a rewarded video adds `coins` once. */
+  winBonus?: { coins: number; busy: boolean; error: string; onClaim: () => void };
   debugText?: string;
   playerMeta?: Record<string, { avatarKey: string; level: number; connected: boolean; missedTurns: number; botControlled: boolean }>;
   botControlled?: boolean; onReclaim?: () => void;
@@ -326,7 +329,7 @@ function SettingRow({ label, value, onPress }: { label: string; value: boolean; 
   </Pressable>;
 }
 
-export function GameTable({ game, viewerId, modeLabel, blocked, pendingDraw, canAdvance = true, canRematch = false, error, coinResult, debugText, playerMeta, botControlled = false, connectionState, onReclaim, onOpenTutorial, onReact, reactions, reactionsReady = true, canUndo = false, onUndo, highlightCardIds, hideResults = false, friendStatus, onAddFriend, friendBusy, onAction, onRematch, onForfeit, onExit }: Props) {
+export function GameTable({ game, viewerId, modeLabel, blocked, pendingDraw, canAdvance = true, canRematch = false, error, coinResult, winBonus, debugText, playerMeta, botControlled = false, connectionState, onReclaim, onOpenTutorial, onReact, reactions, reactionsReady = true, canUndo = false, onUndo, highlightCardIds, hideResults = false, friendStatus, onAddFriend, friendBusy, onAction, onRematch, onForfeit, onExit }: Props) {
   const { t, localizeMessage, language } = useTranslations();
   const [pendingState, setPendingState] = useState<{ key: string; groups: Pending[] }>({ key: '', groups: [] });
   const [notice, setNotice] = useState('');
@@ -1428,6 +1431,7 @@ export function GameTable({ game, viewerId, modeLabel, blocked, pendingDraw, can
     <Text style={s.resultCaption}>{game.phase === 'round-over' && game.roundResult?.reason === 'stalemate' ? t("Deste {0} kez karıştırıldı ve kimse bitiremedi; herkesin elinde kalanlar ceza yazıldı.{1}", [STALEMATE_RECYCLES, nextContract ? t(" Sıradaki el: {0}", [t(nextContract.title)]) : '']) : game.phase === 'round-over' && nextContract ? t("Sıradaki el: {0}", [t(nextContract.title)]) : game.phase === 'game-over' ? t("{0} el tamamlandı. En düşük toplam puan kazandı.", [roundCount]) : t("En düşük toplam puan kazanır.")}</Text>
     {game.phase === 'round-over' && game.roundResult?.rummyOut && <Text style={s.resultCaption}>{t("Rummy! Bütün el tek turda açıldı; cezalar ikiye katlandı.")}</Text>}
     {game.phase === 'game-over' && coinResult && <Text style={s.resultCaption}>{coinResult.payout === null ? t("Coin ödülü hesaplanıyor…") : t("Giriş: {0} coin · Kazancın: {1} coin", [coinResult.entryFee, coinResult.payout])}</Text>}
+    {game.phase === 'game-over' && coinResult && coinResult.payout !== null && <Text style={s.resultCaption}>{t("Pottan %{0} masa payı düşüldü.", [HOUSE_CUT_PERCENT])}</Text>}
   </>;
   const resultList = <ScrollView style={[s.resultList, phoneLandscape && s.resultListSide]} contentContainerStyle={s.resultListContent} showsVerticalScrollIndicator={false}>
       {scoreHistory.length > 0 && <View accessibilityLabel={t("El el puan geçmişi")} style={s.historyTable}>
@@ -1465,6 +1469,10 @@ export function GameTable({ game, viewerId, modeLabel, blocked, pendingDraw, can
     {over ? game.phase === 'game-over' ? <>{onRematch && (canRematch
         ? <Pressable disabled={blocked} style={[s.resultButton, blocked && s.disabled]} onPress={onRematch}><Text style={s.actionText}>{t("Tekrar oyna")}</Text></Pressable>
         : <Text style={s.resultCaption}>{t("Oda sahibinin yeniden başlatması bekleniyor.")}</Text>)}
+      {winBonus && winBonus.coins > 0 && <Pressable accessibilityRole="button" disabled={winBonus.busy} style={[s.resultButton, s.winBonusButton, winBonus.busy && s.disabled]} onPress={winBonus.onClaim}>
+        <Text style={s.actionText}>{winBonus.busy ? t("Video açılıyor…") : t("▶ Video izle, kazancını katla: +{0} coin", [winBonus.coins])}</Text>
+      </Pressable>}
+      {!!winBonus?.error && <Text style={s.resultCaption}>{localizeMessage(winBonus.error)}</Text>}
       <Pressable style={s.resultButtonSecondary} onPress={onExit}><Text style={s.resultButtonSecondaryText}>{t("Ana menü")}</Text></Pressable></>
       : <>
         {botControlled && onReclaim && <Pressable disabled={blocked} style={[s.resultButton, blocked && s.disabled]} onPress={onReclaim}><Text style={s.actionText}>{t("Koltuğu geri al")}</Text></Pressable>}
@@ -1827,6 +1835,7 @@ const s = StyleSheet.create({
   historyTotalRow: { borderTopWidth: 1, borderColor: '#d5cdbb', backgroundColor: '#e6dcc4' }, historyTotal: { fontWeight: '900', color: '#80602b', fontSize: 15 }, historyLeader: { color: '#142c22' },
   penalty: { color: '#59675f', fontSize: 11, marginBottom: 5 }, remainingCards: { gap: 3, paddingRight: 8 },
   resultButton: { padding: 16, backgroundColor: '#143e2c', borderRadius: 12, alignItems: 'center' },
+  winBonusButton: { backgroundColor: '#997431' },
   resultButtonSecondary: { padding: 13, borderWidth: 1, borderColor: '#9d9584', borderRadius: 12, alignItems: 'center' }, resultButtonSecondaryText: { color: '#253a2e', fontSize: 13, fontWeight: '700' },
   forfeitButton: { padding: 13, borderWidth: 1, borderColor: '#b75b5b', borderRadius: 12, alignItems: 'center' }, forfeitText: { color: '#9f3030', fontSize: 13, fontWeight: '800' },
   jokerChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 }, jokerChoiceButton: { minWidth: '47%', flexGrow: 1, minHeight: 68, borderWidth: 1, borderColor: '#9d9584', borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: '#fffaf0' },

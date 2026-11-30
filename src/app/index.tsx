@@ -25,6 +25,9 @@ import { refreshPlayerProfile, usePlayerProfile } from '@/network/profile';
 import { pollSocialWhileVisible, refreshSocial, refreshSocialIfStale, useSocial } from '@/network/social';
 import { useOnlinePlayerCount } from '@/network/presence';
 import { claimDailyCoins, refreshWallet, useWallet } from '@/network/wallet';
+import { claimAdBonus, useAdBonus } from '@/network/ad-bonus';
+import { REWARDED_ADS_ENABLED } from '@/ads/config';
+import { preloadRewarded } from '@/ads/rewarded';
 import { DAILY_STREAK_COINS, dailyStreakDay } from '@/game/coin-economy';
 import { notificationPermission, requestNotificationPermission, syncNotifications, type NotificationPermission } from '@/notifications/notifications';
 import { selectedVariant, useGameSettings } from '@/settings/game-settings';
@@ -61,10 +64,14 @@ export default function HomeScreen() {
   const social = useSocial();
   const onlinePlayers = useOnlinePlayerCount();
   const wallet = useWallet();
+  const adBonus = useAdBonus();
   const profileState = usePlayerProfile();
   const { settings, updateSettings } = useGameSettings();
   const variant = selectedVariant(settings);
   const [notifyPermission, setNotifyPermission] = useState<NotificationPermission>('unavailable');
+  // Load the video while the "double your gift" offer is on screen, so it opens at once.
+  const dailyBonusOffered = REWARDED_ADS_ENABLED && !!wallet.dailyClaimedOn && wallet.dailyBonusOn !== wallet.dailyClaimedOn;
+  useEffect(() => { if (dailyBonusOffered) preloadRewarded(); }, [dailyBonusOffered]);
 
   useEffect(() => {
     const check = () => void notificationPermission().then(setNotifyPermission);
@@ -140,6 +147,9 @@ export default function HomeScreen() {
   const streak = dailyStreakDay(wallet.dailyClaimedOn, wallet.dailyStreak, new Date().toISOString().slice(0, 10));
   const giftReady = wallet.balance !== null && !streak.claimedToday;
   const giftCoins = DAILY_STREAK_COINS[streak.day - 1];
+  // After collecting, a video doubles today's gift once.
+  const dailyBonusReady = REWARDED_ADS_ENABLED && wallet.balance !== null && streak.claimedToday
+    && wallet.dailyBonusOn !== new Date().toISOString().slice(0, 10);
   const finalGift = DAILY_STREAK_COINS[DAILY_STREAK_COINS.length - 1];
   const balance = wallet.balance === null ? '—' : wallet.balance.toLocaleString();
   const onlineText = onlinePlayers.count === null
@@ -238,6 +248,17 @@ export default function HomeScreen() {
             </View>
             <Text style={s.streakHint}>{t("Her gün gel, seri büyüsün. Bir gün kaçırırsan 1. günden başlar.")}</Text>
           </Pressable>}
+          {dailyBonusReady && <Pressable accessibilityRole="button" accessibilityLabel={t("Video izle, günlük hediyeni ikiye katla: +{0} coin", [giftCoins])} disabled={adBonus.busy !== null} onPress={() => void claimAdBonus('daily')} style={({ pressed }) => [s.gift, adBonus.busy !== null && s.disabled, pressed && s.pressed]}>
+            <View style={s.giftHead}>
+              <View style={s.giftIcon}><AppIcon name="play" size={18} color={p.ink} /></View>
+              <View style={s.giftCopy}>
+                <Text style={s.giftTitle}>{t("Hediyeni ikiye katla")}</Text>
+                <Text style={s.giftText}>{t("Kısa bir video izle, +{0} coin daha al", [giftCoins])}</Text>
+              </View>
+              <Text style={s.giftAction}>{adBonus.busy === 'daily' ? t("Açılıyor…") : t("İzle")}</Text>
+            </View>
+          </Pressable>}
+          {adBonus.kind === 'daily' && !!adBonus.error && <Text style={s.coinError}>{localizeMessage(adBonus.error)}</Text>}
           {!!wallet.error && <Text style={s.coinError}>{localizeMessage(wallet.error)}</Text>}
         </View>
 

@@ -9,7 +9,7 @@ import type { GameAction, GameState, GameVariant } from '../../../src/game/types
 import { authenticatedUserId } from '../_shared/auth.ts';
 import { enforceRateLimit, publicErrorMessage } from '../_shared/guard.ts';
 import { sendPush } from '../_shared/push.ts';
-import { ECONOMY_VERSION, isRoomEntryFee, RESCUE_BELOW, RESCUE_COINS, ROOM_TIERS } from '../../../src/game/coin-economy.ts';
+import { ECONOMY_VERSION, isRoomEntryFee, RESCUE_BELOW, RESCUE_COINS, RESCUE_FREE_COINS, ROOM_TIERS } from '../../../src/game/coin-economy.ts';
 
 const ENGLISH_TIER_NAMES: Record<string, string> = {
   'Başlangıç': 'Starter', Bronz: 'Bronze', 'Gümüş': 'Silver', 'Altın': 'Gold', 'Zümrüt': 'Emerald', Kraliyet: 'Royal',
@@ -35,7 +35,8 @@ type RoomSnapshot = {
 
 type Command =
   | { type: 'claim-daily' }
-  | { type: 'claim-rescue' }
+  // withAdBonus: the client offers a video for the second half of the rescue.
+  | { type: 'claim-rescue'; withAdBonus?: boolean }
   // Clients without a variant predate classic rummy and always play Amerikano.
   | { type: 'activity'; variant?: GameVariant }
   | { type: 'create'; name: string; entryFee?: number; economyVersion?: number; variant?: GameVariant }
@@ -336,10 +337,11 @@ Deno.serve(async (request) => {
 
     if (command.type === 'claim-rescue') {
       await enforceRateLimit(admin, user.id, 'claim-rescue', 5, 600);
-      const result = await admin.rpc('claim_rescue_coins', { p_user_id: user.id, p_coins: RESCUE_COINS, p_below: RESCUE_BELOW });
+      const reward = command.withAdBonus === true ? RESCUE_FREE_COINS : RESCUE_COINS;
+      const result = await admin.rpc('claim_rescue_coins', { p_user_id: user.id, p_coins: reward, p_below: RESCUE_BELOW });
       if (result.error) throw result.error;
       if (result.data === null) throw new Error("Kurtarma coin'i yalnızca bakiye bitince, günde bir kez alınır.");
-      return reply({ coins: Number(result.data), reward: RESCUE_COINS });
+      return reply({ coins: Number(result.data), reward });
     }
 
     if (command.type === 'create') {

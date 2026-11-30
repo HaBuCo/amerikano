@@ -44,6 +44,32 @@ export function isTableBadge(value: unknown): value is TableBadge {
 /** Once a day, a player who cannot afford the smallest table gets back into the game. */
 export const RESCUE_COINS = 500;
 export const RESCUE_BELOW = ROOM_ENTRY_FEES[0];
+/**
+ * Clients that can show a rewarded video get half the rescue for free and the
+ * other half for watching one, so the total stays RESCUE_COINS. Older clients
+ * keep the full free rescue they promise on screen.
+ */
+export const RESCUE_FREE_COINS = 250;
+
+/**
+ * Share of every paid pot the table keeps, mirrored in
+ * public.record_online_game_result. Without it matches are zero-sum and the
+ * daily gifts only ever add coins, so nobody runs out and nothing is bought.
+ */
+export const HOUSE_CUT_PERCENT = 10;
+/** What the players share after the house cut; whole coins, rounded in the players' favour. */
+export function potAfterHouseCut(pot: number) {
+  return pot - Math.floor(pot * HOUSE_CUT_PERCENT / 100);
+}
+
+/** Watching a video after winning a paid match adds the net win again, up to this cap. */
+export const WIN_AD_BONUS_CAP = 1000;
+export const WIN_AD_DAILY_LIMIT = 3;
+export type AdBonusKind = 'daily' | 'rescue' | 'win';
+/** The extra coins a video adds to a paid-match result, or 0 when there is no net win. */
+export function winAdBonus(entryFee: number, payout: number) {
+  return Math.max(0, Math.min(payout - entryFee, WIN_AD_BONUS_CAP));
+}
 
 export function isRoomEntryFee(value: unknown): value is RoomEntryFee {
   return ROOM_ENTRY_FEES.includes(value as RoomEntryFee);

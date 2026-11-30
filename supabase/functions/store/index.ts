@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { enforceRateLimit, publicErrorMessage } from '../_shared/guard.ts';
 import { cosmetic, productGrants, REWARDED_AD_COINS, REWARDED_AD_DAILY_LIMIT } from '../../../src/store/catalog.ts';
+import { WIN_AD_BONUS_CAP, WIN_AD_DAILY_LIMIT, type AdBonusKind } from '../../../src/game/coin-economy.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -10,6 +11,7 @@ const corsHeaders = {
 type Command =
   | { type: 'sync-purchases' }
   | { type: 'claim-rewarded' }
+  | { type: 'claim-ad-bonus'; kind: AdBonusKind }
   | { type: 'buy-item'; itemId: string };
 
 type RevenueCatTransaction = { id?: string; store_transaction_id?: string; store?: string; is_sandbox?: boolean; purchase_date?: string };
@@ -97,6 +99,25 @@ Deno.serve(async (request) => {
       if (result.error) throw result.error;
       if (result.data === null) throw new Error('Bugünkü ödüllü video hakların bitti. Yarın tekrar gel.');
       return json({ coins: Number(result.data), reward: REWARDED_AD_COINS });
+    }
+
+    // Granted after the app reports a completed rewarded video, like
+    // claim-rewarded. The database limits each moment to one bonus.
+    if (command.type === 'claim-ad-bonus') {
+      await enforceRateLimit(admin, user.id, 'store-ad-bonus', 10, 600);
+      if (command.kind !== 'daily' && command.kind !== 'rescue' && command.kind !== 'win') throw new Error('Geçersiz istek.');
+      const result = await admin.rpc('claim_ad_bonus', {
+        p_user_id: user.id, p_kind: command.kind,
+        p_win_cap: WIN_AD_BONUS_CAP, p_win_daily_limit: WIN_AD_DAILY_LIMIT,
+      });
+      if (result.error) {
+        if (result.error.message.includes('already claimed')) throw new Error('Bu video ödülünü zaten aldın.');
+        if (result.error.message.includes('daily limit')) throw new Error('Bugünkü kazanç katlama hakların bitti. Yarın tekrar gel.');
+        if (result.error.message.includes('not eligible')) throw new Error('Bu ödül şu anda alınamıyor.');
+        throw result.error;
+      }
+      const data = result.data as { balance: number; bonus: number };
+      return json({ coins: Number(data.balance), bonus: Number(data.bonus) });
     }
 
     if (command.type === 'buy-item') {
