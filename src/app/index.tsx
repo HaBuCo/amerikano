@@ -234,7 +234,7 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          <EveningCard action={{ label: 'Amerikano masalarına git', onPress: () => {
+          <EveningCard screen="home" action={{ label: 'Amerikano masalarına git', onPress: () => {
             if (variant !== 'amerikano') updateSettings({ variant: 'amerikano' });
             router.push('/online?quick=1');
           } }} />

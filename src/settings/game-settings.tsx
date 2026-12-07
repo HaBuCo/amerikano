@@ -16,6 +16,8 @@ type Settings = {
   dragHints: boolean;
   showReactions: boolean;
   notifications: boolean;
+  /** Share usage events (see src/analytics); on by default, off drops anything queued. */
+  analytics: boolean;
   cardBack: CardBackId;
   felt: FeltId;
   /** null until the player picks a game; see selectedVariant. */
@@ -29,16 +31,19 @@ export const selectedVariant = (settings: Pick<Settings, 'variant' | 'language'>
 type Feedback = 'selection' | 'impact' | 'success' | 'warning' | 'error' | 'turn';
 type SettingsContextValue = {
   settings: Settings;
+  /** The saved settings have been read (or there were none). */
+  loaded: boolean;
   updateSettings: (patch: Partial<Settings>) => void;
   feedback: (kind?: Feedback) => void;
 };
 
-const defaults: Settings = { language: getLanguage(), haptics: true, criticalTimer: true, cardSize: 'normal', dragHints: false, showReactions: true, notifications: true, cardBack: DEFAULT_CARD_BACK, felt: DEFAULT_FELT, variant: null };
+const defaults: Settings = { language: getLanguage(), haptics: true, criticalTimer: true, cardSize: 'normal', dragHints: false, showReactions: true, notifications: true, analytics: true, cardBack: DEFAULT_CARD_BACK, felt: DEFAULT_FELT, variant: null };
 const storageKey = 'amerikano:game-settings:v1';
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
 export function GameSettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState(defaults);
+  const [loaded, setLoaded] = useState(false);
   const changedBeforeLoad = useRef(false);
 
   useEffect(() => {
@@ -56,7 +61,7 @@ export function GameSettingsProvider({ children }: { children: ReactNode }) {
         setLanguage(next.language);
         setSettings(next);
       } catch { /* Keep safe defaults. */ }
-    }).catch(() => undefined);
+    }).catch(() => undefined).finally(() => { if (active) setLoaded(true); });
     return () => { active = false; };
   }, []);
 
@@ -86,7 +91,7 @@ export function GameSettingsProvider({ children }: { children: ReactNode }) {
     void task.catch(() => undefined);
   }, [settings.haptics]);
 
-  const value = useMemo(() => ({ settings, updateSettings, feedback }), [feedback, settings, updateSettings]);
+  const value = useMemo(() => ({ settings, loaded, updateSettings, feedback }), [feedback, loaded, settings, updateSettings]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 

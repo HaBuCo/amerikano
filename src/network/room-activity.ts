@@ -1,5 +1,6 @@
 import { isRoomEntryFee, type RoomEntryFee } from '@/game/coin-economy';
 import type { GameVariant } from '@/game/types';
+import { analyticsAttachment } from '@/analytics/analytics';
 import { applyEveningStatus } from './evening';
 import { supabase } from './supabase';
 
@@ -20,12 +21,22 @@ export async function fetchRoomActivity(variant: GameVariant = 'amerikano'): Pro
 
 export async function fetchLobby(variant: GameVariant = 'amerikano'): Promise<{ activity: RoomActivity[]; highlights: TableHighlights | null }> {
   if (!supabase) return { activity: [], highlights: null };
-  const { data, error } = await supabase.functions.invoke<{
-    activity?: { entry_fee: number; waiting_players: number; closest_table_players: number }[];
-    highlights?: HighlightsRow | null;
-    evening?: unknown;
-    error?: string;
-  }>('room', { body: { type: 'activity', variant } });
+  // Queued usage events ride along on the lobby refresh.
+  const analytics = analyticsAttachment();
+  let response;
+  try {
+    response = await supabase.functions.invoke<{
+      activity?: { entry_fee: number; waiting_players: number; closest_table_players: number }[];
+      highlights?: HighlightsRow | null;
+      evening?: unknown;
+      error?: string;
+    }>('room', { body: { type: 'activity', variant, analytics: analytics.payload } });
+  } catch (failure) {
+    analytics.settle(false);
+    throw failure;
+  }
+  const { data, error } = response;
+  analytics.settle(!error && !data?.error);
   if (error || data?.error) throw error ?? new Error(data?.error);
   applyEveningStatus(data?.evening);
   const activity = (data?.activity ?? []).filter(item => isRoomEntryFee(item.entry_fee)).map(item => ({

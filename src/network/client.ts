@@ -9,6 +9,7 @@ import { cooldownPassed, reactionById } from '../game/reactions';
 import { isSupabaseConfigured, supabase } from './supabase';
 import { ClientMessage, RoomView } from './types';
 import { recordRoomLatency } from './latency';
+import { trackMatchmakeStart, trackOnlineExit, trackRoomChange } from '../analytics/online';
 
 type State = { status: 'offline' | 'connecting' | 'online'; realtimeReady: boolean; room: RoomView | null; error: string; busy: boolean; pendingDraw?: 'stock' | 'discard' };
 type FunctionResult = { roomId?: string; room?: RoomView; left?: boolean; error?: string; serverMs?: number };
@@ -52,7 +53,10 @@ function setReactions(next: RoomReactions) {
 }
 
 function update(patch: Partial<State>) {
+  const before = snapshot.room;
   snapshot = { ...snapshot, ...patch };
+  // Waits, match starts and match ends are measured from the room's own transitions.
+  if ('room' in patch) trackRoomChange(before, snapshot.room);
   listeners.forEach((listener) => listener());
 }
 const subscribe = (listener: () => void) => {
@@ -358,6 +362,7 @@ export function enterRoom(name: string, code?: string, entryFee = 100, variant: 
 }
 
 export function enterQuickRoom(name: string, entryFee = 100, variant: GameVariant = 'amerikano') {
+  trackMatchmakeStart(variant, entryFee);
   return sendRoom({ type: 'matchmake', name, entryFee, economyVersion: ECONOMY_VERSION, variant });
 }
 
@@ -387,10 +392,12 @@ export async function leaveWaitingRoom() {
 }
 
 export function forfeitRoom() {
+  trackOnlineExit(snapshot.room, 'forfeited');
   return sendRoom({ type: 'forfeit' });
 }
 
 export function suspendRoom() {
+  trackOnlineExit(snapshot.room, 'exited');
   roomSession++;
   refreshInFlight = null;
   refreshQueued = false;

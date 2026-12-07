@@ -1,6 +1,6 @@
 import { useTranslations } from '@/i18n/language';
 import { Href, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Chevron, kit, ScreenHeader, SecondaryButton, Segmented } from '@/components/screen-kit';
@@ -11,6 +11,7 @@ import { validVariant } from '@/game/game-rules';
 import type { GameVariant } from '@/game/types';
 import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { selectedVariant, useGameSettings } from '@/settings/game-settings';
+import { track } from '@/analytics/analytics';
 
 export default function LessonsScreen() {
   const { t } = useTranslations();
@@ -19,6 +20,7 @@ export default function LessonsScreen() {
   const params = useLocalSearchParams<{ variant?: string; first?: string }>();
   // Opened by itself on a player's first visit: say why, and make skipping easy.
   const firstVisit = params.first === '1';
+  useEffect(() => { if (firstVisit) track('lesson_progress', { lesson: 'list', step: 'offered' }); }, [firstVisit]);
   // Settings load asynchronously: follow the chosen game until a tab is tapped.
   const [picked, setPicked] = useState<GameVariant | null>(params.variant ? validVariant(params.variant) : null);
   const variant = picked ?? selectedVariant(settings);
@@ -55,7 +57,7 @@ export default function LessonsScreen() {
           </Pressable>;
         })}
       </View>
-      {firstVisit && <SecondaryButton label={t("Şimdilik geç")} onPress={() => router.back()} />}
+      {firstVisit && <SecondaryButton label={t("Şimdilik geç")} onPress={() => { track('lesson_progress', { lesson: 'list', step: 'skipped' }); router.back(); }} />}
       <Text style={s.note}>{t("Dersler kısa ve hazır dağıtılmış ellerdir; puan ya da coin yazılmaz. İstediğin kadar tekrar oynayabilirsin.")}</Text>
     </ScrollView>
   </SafeAreaView>;

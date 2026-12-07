@@ -5,6 +5,8 @@ export type PushTarget = { token: string; language: string };
 export type PushText = { title: string; body: string };
 /** Routes the app may open from a notification tap. Anything else is ignored client-side. */
 export type PushRoute = '/friends' | '/online?quick=1';
+/** Which notification it was, so the app can report which ones bring players back. */
+export type PushKind = 'friend-request' | 'invite' | 'waiting-table';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
@@ -27,12 +29,13 @@ export async function sendPush(
   targets: PushTarget[],
   text: (language: PushLanguage) => PushText,
   route: PushRoute,
+  kind: PushKind,
 ) {
   if (!targets.length) return;
   const messages = targets.map(({ token, language }) => ({
     to: token,
     ...text(language === 'en' ? 'en' : 'tr'),
-    data: { url: route },
+    data: { url: route, kind },
     sound: 'default',
     channelId: 'default',
     priority: 'high',

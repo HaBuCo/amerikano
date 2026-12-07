@@ -10,7 +10,7 @@ import { actingPlayerId, applyAction, createGame, explainInvalidAction } from '@
 import { botAction, resolveBotClaimChain } from '@/game/bot';
 import { clearSingleGame, loadSingleGame, saveSingleGame } from '@/game/local-save';
 import { projectGame } from '@/game/view';
-import { GameAction } from '@/game/types';
+import { GameAction, type GameState } from '@/game/types';
 import { palette as p } from '@/constants/palette';
 import { hasSeenFirstGameTutorial, markFirstGameTutorialSeen } from '@/game/tutorial';
 import { describeDebugAction, formatSingleGameDebug } from '@/game/debug-state';
@@ -20,9 +20,18 @@ import type { SingleGameOptions } from '@/game/single-game-options';
 import { pickOpponentNames } from '@/game/opponent-names';
 import type { Language } from '@/i18n/translate';
 import { recordSinglePlayerResult } from '@/game/single-stats';
+import { track } from '@/analytics/analytics';
 import { registerRoundOver, showMatchEndInterstitial } from '@/ads/interstitial';
 import { noteLeftGame, noteRoundFinished } from '@/review/store-review';
 import { MODAL_ORIENTATIONS } from '@/constants/orientation';
+
+/** A single-player game ended or was left: how far it got and how long this visit lasted. */
+function trackSingleEnd(game: GameState, outcome: 'won' | 'lost' | 'left', playedSince: number | null) {
+  track('single_game_end', {
+    variant: rulesForGame(game).variant, outcome, round: game.roundIndex + 1, rounds: roundCountForGame(game),
+    seconds: playedSince === null ? 0 : Math.round((Date.now() - playedSince) / 1000),
+  });
+}
 
 function createSingleGame(options: SingleGameOptions, language: Language) {
   const names = ["Sen", ...pickOpponentNames(options.playerCount - 1, Math.random, ["Sen", "You"], language)];
@@ -47,6 +56,9 @@ export default function GameScreen() {
   const [undoGame, setUndoGame] = useState<typeof game | null>(null);
   const resultRecorded = useRef(false);
   const adPending = useRef(false);
+  // When this visit to the table started, and whether it continued a saved game.
+  const playedSince = useRef<number | null>(null);
+  const resumedGame = useRef(false);
   const current = game.players.find(p => p.id === actingPlayerId(game))!;
   // A resumed game keeps its own variant; the saved game is only known after loading.
   const variant = rulesForGame(savedGame ?? game).variant;
@@ -81,6 +93,10 @@ export default function GameScreen() {
   }, [single, variant]);
   useEffect(() => {
     if (!single || loadState !== 'ready') return;
+    if (playedSince.current === null) {
+      playedSince.current = Date.now();
+      track('single_game_start', { variant: rulesForGame(game).variant, players: game.players.length, resumed: resumedGame.current });
+    }
     if (game.phase === 'game-over') {
       void clearSingleGame();
       if (!resultRecorded.current) {
@@ -89,6 +105,7 @@ export default function GameScreen() {
         const winningScore = Math.min(...game.players.map(player => player.score));
         const won = score === winningScore;
         void recordSinglePlayerResult(score, won).catch(() => undefined);
+        trackSingleEnd(game, won ? 'won' : 'lost', playedSince.current);
       }
     } else void saveSingleGame(game);
   }, [game, loadState, single]);
@@ -148,6 +165,7 @@ export default function GameScreen() {
   }
   function resume() {
     if (savedGame) setGame(savedGame);
+    resumedGame.current = true;
     appendDebugEvent(t("Kayıtlı single oyuna devam edildi."));
     setSavedGame(null);
     setLoadState('ready');
@@ -199,7 +217,7 @@ export default function GameScreen() {
   const view = projectGame(game, viewerId);
   if (single) view.players = view.players.map(player => player.id === viewerId ? { ...player, name: t('Sen') } : player);
   return <View style={s.gameRoot}>
-    <GameTable key={game.roundIndex + ':' + viewerId} game={view} viewerId={viewerId} modeLabel={single ? "TEK OYUNCULU" : "AYNI CİHAZDA"} blocked={single && (tutorialOpen || introFinishedRound !== game.roundIndex)} onAction={act} error={error} debugText={single ? debugText : undefined} onOpenTutorial={single ? () => setTutorialOpen(true) : undefined} canUndo={Boolean(undoGame)} onUndo={single && rulesForGame(game).undoEnabled ? () => { if (undoGame) { setGame(undoGame); setUndoGame(null); setError(''); appendDebugEvent(t("Son hamle geri alındı.")); } } : undefined} onExit={() => { if (game.phase === 'game-over') void showMatchEndInterstitial().then(() => router.replace('/')); else { noteLeftGame(); router.replace('/'); } }} />
+    <GameTable key={game.roundIndex + ':' + viewerId} game={view} viewerId={viewerId} modeLabel={single ? "TEK OYUNCULU" : "AYNI CİHAZDA"} blocked={single && (tutorialOpen || introFinishedRound !== game.roundIndex)} onAction={act} error={error} debugText={single ? debugText : undefined} onOpenTutorial={single ? () => setTutorialOpen(true) : undefined} canUndo={Boolean(undoGame)} onUndo={single && rulesForGame(game).undoEnabled ? () => { if (undoGame) { setGame(undoGame); setUndoGame(null); setError(''); appendDebugEvent(t("Son hamle geri alındı.")); } } : undefined} onExit={() => { if (game.phase === 'game-over') void showMatchEndInterstitial().then(() => router.replace('/')); else { if (single) trackSingleEnd(game, 'left', playedSince.current); noteLeftGame(); router.replace('/'); } }} />
     <RoundIntro roundIndex={game.roundIndex} contractIndex={contractIndexForRound(game)} contract={contractForRound(game)} roundCount={roundCountForGame(game)} starterName={view.players[game.startingPlayerIndex]?.name ?? t("Oyuncu")} cutBonusName={view.players.find(player => player.id === game.cutBonus?.playerId)?.name} jokerRestricted={openingJokerRestricted(game)} mode={rulesForGame(game).roundIntro} enabled={single ? tutorialChecked && !tutorialOpen : visible} onComplete={single ? setIntroFinishedRound : undefined} />
     {single && <GameTutorial visible={tutorialOpen} onDone={finishTutorial} variant={variant} openingMinPoints={rulesForGame(game).openingMinPoints} roundCount={roundCountForGame(game)} claimsEnabled={rulesForGame(game).claimsEnabled && game.players.length > 2} claimSeconds={rulesForGame(game).claimTimeoutMs / 1000} jokerRestrictionRounds={rulesForGame(game).jokerOpeningRestrictionRounds} playableDiscardPenalty={rulesForGame(game).playableDiscardPenalty} />}
     <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={!single && !visible && !['round-over', 'game-over'].includes(game.phase)} animationType="none" onRequestClose={() => router.replace('/')}>

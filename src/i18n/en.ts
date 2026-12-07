@@ -232,6 +232,8 @@ export const english: Record<string, string> = {
   "Arkadaşın seni çağırınca, masada oyuncu bekleyince ve günlük hediyen hazır olunca haber verelim.": "We’ll let you know when a friend invites you, a table is waiting and your daily gift is ready.",
   "Bildirimleri aç": "Turn on",
   "Bildirimler": "Notifications",
+  "Kullanım verilerini paylaş": "Share usage data",
+  "Oyunu geliştirmek için hangi oyunların ve ekranların kullanıldığını kaydeder. Reklam için kullanılmaz.": "Records which games and screens are used, to improve the game. Never used for ads.",
   "Masa davetleri, bekleyen masalar ve günlük hediye hatırlatmaları.": "Table invitations, waiting tables and daily gift reminders.",
   "Bekleyen masaya otur veya yeni masa aç; diğer oyuncular sana katılsın": "Sit at a waiting table or open one for others to join",
   "Hemen oyna": "Play now",

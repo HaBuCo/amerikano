@@ -20,6 +20,7 @@ import { preloadCardArt } from '@/constants/preload-card-art';
 import { useAuth } from '@/network/auth';
 import { resetOnlinePlayerCount } from '@/network/presence';
 import { NotificationBridge } from '@/notifications/notification-bridge';
+import { AnalyticsBridge } from '@/analytics/analytics-bridge';
 
 installGlobalErrorHandler();
 
@@ -77,6 +78,7 @@ export default function RootLayout() {
     <AppErrorBoundary><GameSettingsProvider><GameSoundsProvider>
       <StatusBar style="light" />
       <NotificationBridge />
+      <AnalyticsBridge />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: palette.felt },

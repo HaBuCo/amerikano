@@ -23,6 +23,7 @@ import {
   REWARDED_AD_COINS, REWARDED_AD_DAILY_LIMIT, STARTER_PACK, type CardBackId, type CosmeticPrice, type FeltDesign, type FeltId,
 } from '@/store/catalog';
 import { useEquippedCosmetics } from '@/store/use-cosmetics';
+import { track } from '@/analytics/analytics';
 
 const inAppPurchases = Platform.OS === 'ios' || Platform.OS === 'android';
 
@@ -62,6 +63,7 @@ export default function StoreScreen() {
   const [, setPurchaseRevision] = useState(0);
 
   useEffect(() => subscribeRemoveAds(() => setPurchaseRevision(value => value + 1)), []);
+  useEffect(() => { track('store_open'); }, []);
   useEffect(() => {
     let active = true;
     void refreshInventory();

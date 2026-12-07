@@ -306,7 +306,7 @@ export default function OnlineScreen() {
           <SecondaryButton icon="store" label={t("Mağazaya git")} onPress={() => router.push('/store' as Href)} />
         </View>}
         {/* The evening is for Amerikano: a player on another game is offered the switch, then picks a table below. */}
-        <EveningCard action={variant !== 'amerikano' ? { label: "Amerikano’ya geç", onPress: () => updateSettings({ variant: 'amerikano' }) } : undefined} />
+        <EveningCard screen="online" action={variant !== 'amerikano' ? { label: "Amerikano’ya geç", onPress: () => updateSettings({ variant: 'amerikano' }) } : undefined} />
         {/* Waiting counts are shown on every tier card, so both screens must offer a way to sit at those public tables. */}
         {(quick === '1' || openTables.length > 0) && <View style={s.section}>
           <Text style={s.sectionTitle}>{t("BEKLEYEN MASALAR")}</Text>

@@ -8,6 +8,7 @@ import { palette as p } from '@/constants/palette';
 import { botAction } from '@/game/bot';
 import { actingPlayerId, applyAction, explainInvalidAction } from '@/game/engine';
 import { markLessonDone } from '@/game/lesson-progress';
+import { track } from '@/analytics/analytics';
 import { actionFor, buildLesson, highlightFor, lessonById, lessonsFor, matchesStep, nextBotMove, YOU, type Lesson } from '@/game/lessons';
 import type { GameAction, GameState } from '@/game/types';
 import { projectGame } from '@/game/view';
@@ -41,8 +42,11 @@ function LessonPlayer({ lesson }: { lesson: Lesson }) {
   const siblings = lessonsFor(lesson.variant);
   const nextLesson = siblings[siblings.findIndex(item => item.id === lesson.id) + 1];
 
+  useEffect(() => { track('lesson_progress', { lesson: lesson.id, step: 'started' }); }, [lesson.id]);
   useEffect(() => {
-    if (finished) void markLessonDone(lesson.id);
+    if (!finished) return;
+    void markLessonDone(lesson.id);
+    track('lesson_progress', { lesson: lesson.id, step: 'completed' });
   }, [finished, lesson.id]);
 
   // Scripted opponents move on their own, one card move at a time.

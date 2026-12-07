@@ -3,6 +3,7 @@ import { enforceRateLimit, publicErrorMessage } from '../_shared/guard.ts';
 import { sendPush, tokensFor } from '../_shared/push.ts';
 import { authenticatedUserId } from '../_shared/auth.ts';
 import { eveningStatus, setEveningPledge } from '../_shared/evening.ts';
+import { recordAnalytics } from '../_shared/analytics.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -12,7 +13,8 @@ const corsHeaders = {
 type Command =
   | { type: 'presence' }
   | { type: 'leaderboard'; period: 'week' | 'all' }
-  | { type: 'list' }
+  // analytics: events the app queued, carried along instead of a request of their own.
+  | { type: 'list'; analytics?: unknown }
   | { type: 'search'; query: string }
   | { type: 'request'; userId?: string; friendCode?: string }
   | { type: 'respond'; userId: string; accept: boolean }
@@ -188,7 +190,10 @@ Deno.serve(async (request) => {
       return { friendCode: me?.friend_code ?? '', username: me?.username ?? '', friends, incoming, outgoing, invites, onlineCount: online, evening };
     };
 
-    if (command.type === 'list') return json(await list());
+    if (command.type === 'list') {
+      const [social] = await Promise.all([list(), recordAnalytics(admin, user.id, command.analytics)]);
+      return json(social);
+    }
 
     if (command.type === 'search') {
       await enforceRateLimit(admin, user.id, 'social-search', 120, 600);
@@ -263,7 +268,7 @@ Deno.serve(async (request) => {
       const sender = await senderName();
       await sendPush(admin, await tokensFor(admin, [target.user_id]), language => language === 'en'
         ? { title: 'New friend request', body: `${sender} wants to be your friend.` }
-        : { title: 'Yeni arkadaşlık isteği', body: `${sender} seni arkadaş olarak eklemek istiyor.` }, '/friends');
+        : { title: 'Yeni arkadaşlık isteği', body: `${sender} seni arkadaş olarak eklemek istiyor.` }, '/friends', 'friend-request');
       return json({ ok: true, social: await list() });
     }
 
@@ -309,7 +314,7 @@ Deno.serve(async (request) => {
       const sender = await senderName();
       await sendPush(admin, await tokensFor(admin, [targetId]), language => language === 'en'
         ? { title: 'Table invitation', body: `${sender} is waiting for you at the table. Tap to join.` }
-        : { title: 'Masa daveti', body: `${sender} seni masasına çağırıyor. Katılmak için dokun.` }, '/friends');
+        : { title: 'Masa daveti', body: `${sender} seni masasına çağırıyor. Katılmak için dokun.` }, '/friends', 'invite');
       return json({ ok: true });
     }
 

@@ -81,7 +81,8 @@ async function schedule(id: string, date: Date, title: string, body: string, url
   await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
   await Notifications.scheduleNotificationAsync({
     identifier: id,
-    content: { title, body, data: { url } },
+    // The id doubles as the kind reported when the notification is opened.
+    content: { title, body, data: { url, kind: id } },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL_ID },
   });
 }
@@ -225,6 +226,12 @@ export async function cancelEveningReminder() {
 export async function syncEveningReminder(evening: { date: string; startsAt: number; youGoing: boolean }, enabled: boolean) {
   if (evening.youGoing) await remindEvening(evening, enabled);
   else if (eveningScheduledFor === evening.date) await cancelEveningReminder();
+}
+
+/** Which notification was opened: our reminder ids and the server's push kinds; older pushes carry none. */
+export function kindFromNotification(response: Notifications.NotificationResponse | null | undefined) {
+  const kind = response?.notification.request.content.data?.kind;
+  return typeof kind === 'string' && /^[a-z0-9-]{1,40}$/.test(kind) ? kind : 'unknown';
 }
 
 /** Returns the in-app route a tapped notification asks for, if it is allowed. */

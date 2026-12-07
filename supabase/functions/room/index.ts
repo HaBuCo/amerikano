@@ -5,6 +5,7 @@ import { createSeatedRoomGame } from '../../../src/game/room-game.ts';
 import { QUICK_ROOM_MINIMUM, QUICK_ROOM_BOT_WAIT_MS, quickRoomStartsAt } from '../../../src/game/quick-room.ts';
 import { quickRoomBotWaitMs } from '../../../src/game/evening.ts';
 import { eveningStatus, markEveningShowUp } from '../_shared/evening.ts';
+import { recordAnalytics } from '../_shared/analytics.ts';
 import { botAction } from '../../../src/game/bot.ts';
 import { projectGame } from '../../../src/game/view.ts';
 import type { GameAction, GameState, GameVariant } from '../../../src/game/types.ts';
@@ -40,7 +41,8 @@ type Command =
   // withAdBonus: the client offers a video for the second half of the rescue.
   | { type: 'claim-rescue'; withAdBonus?: boolean }
   // Clients without a variant predate classic rummy and always play Amerikano.
-  | { type: 'activity'; variant?: GameVariant }
+  // analytics: events the app queued, carried along instead of a request of their own.
+  | { type: 'activity'; variant?: GameVariant; analytics?: unknown }
   | { type: 'create'; name: string; entryFee?: number; economyVersion?: number; variant?: GameVariant }
   | { type: 'join'; code: string; name: string; economyVersion?: number; variants?: GameVariant[] }
   | { type: 'matchmake'; name: string; entryFee?: number; economyVersion?: number; variant?: GameVariant }
@@ -318,7 +320,7 @@ Deno.serve(async (request) => {
       const waiting = Number(rows[0].waiting_players);
       await sendPush(admin, rows, language => language === 'en'
         ? { title: `${ENGLISH_TIER_NAMES[tier] ?? 'Quick'} table is waiting`, body: `${waiting} ${waiting === 1 ? 'player is' : 'players are'} waiting for opponents. Take a seat and start.` }
-        : { title: 'Amerikano Akşamı başladı', body: `${tier} masasında ${waiting} oyuncu bekliyor. Otur, oyun hemen başlasın.` }, '/online?quick=1');
+        : { title: 'Amerikano Akşamı başladı', body: `${tier} masasında ${waiting} oyuncu bekliyor. Otur, oyun hemen başlasın.` }, '/online?quick=1', 'waiting-table');
     };
 
     if (command.type === 'activity') {
@@ -329,6 +331,7 @@ Deno.serve(async (request) => {
         admin.rpc('table_highlights', { p_ruleset: ruleset }),
         // Sent for every game: a Rummy player is offered the switch to the Amerikano Evening.
         eveningStatus(admin, user.id),
+        recordAnalytics(admin, user.id, command.analytics),
       ]);
       if (error) throw error;
       // Highlights are a nicety; the table counts still load without them.

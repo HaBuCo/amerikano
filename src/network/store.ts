@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { purchaseProduct, restorePurchases } from '@/purchases/purchases';
 import { supabase } from './supabase';
 import { refreshWallet } from './wallet';
+import { track } from '@/analytics/analytics';
 
 type StoreState = { userId: string | null; items: string[]; rewardedToday: number; loading: boolean; busy: string | null; error: string; notice: string };
 let snapshot: StoreState = { userId: null, items: [], rewardedToday: 0, loading: false, busy: null, error: '', notice: '' };
@@ -85,6 +86,7 @@ export async function syncPurchases() {
 export function buyProduct(productId: string) {
   return run(productId, async () => {
     const purchase = await purchaseProduct(productId);
+    track('purchase', { product: productId, result: purchase.cancelled ? 'cancelled' : purchase.ok ? 'paid' : 'failed' });
     if (purchase.cancelled) return;
     if (!purchase.ok) throw new Error(purchase.error ?? 'Satın alma tamamlanamadı.');
     const credited = await syncPurchases();
@@ -106,6 +108,7 @@ export function restoreStorePurchases() {
 export function claimRewardedCoins() {
   return run('rewarded', async () => {
     const result = await invoke<{ coins: number; reward: number }>({ type: 'claim-rewarded' });
+    track('rewarded_ad', { placement: 'store', result: 'claimed' });
     await Promise.all([refreshWallet(), refreshInventory()]);
     return `+${result.reward} coin hesabına eklendi.`;
   });

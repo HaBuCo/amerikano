@@ -5,7 +5,8 @@ import { AppState, Platform } from 'react-native';
 import { useAuth } from '@/network/auth';
 import { useWallet } from '@/network/wallet';
 import { useGameSettings } from '@/settings/game-settings';
-import { routeFromNotification, syncNotifications } from './notifications';
+import { track } from '@/analytics/analytics';
+import { kindFromNotification, routeFromNotification, syncNotifications } from './notifications';
 
 /** Keeps reminders and the push token current, and opens the screen a tapped notification points to. */
 export function NotificationBridge() {
@@ -27,6 +28,7 @@ export function NotificationBridge() {
   useEffect(() => {
     if (Platform.OS !== 'ios' && Platform.OS !== 'android') return;
     const open = (response: Notifications.NotificationResponse | null) => {
+      if (response) track('notification_open', { kind: kindFromNotification(response) });
       const route = routeFromNotification(response);
       if (route && route !== '/') router.push(route as Href);
     };

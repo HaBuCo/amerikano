@@ -3,6 +3,7 @@ import { showRewarded } from '@/ads/rewarded';
 import type { AdBonusKind } from '@/game/coin-economy';
 import { supabase } from './supabase';
 import { refreshWallet } from './wallet';
+import { track } from '@/analytics/analytics';
 
 // "Watch a video, double it" for the daily gift, the rescue and a paid win.
 // The server decides the amount and allows each moment once.
@@ -49,6 +50,7 @@ export async function claimAdBonus(kind: AdBonusKind, winKey?: string) {
   update({ busy: kind, kind, error: '', notice: '' });
   try {
     const video = await showRewarded();
+    track('rewarded_ad', { placement: kind, result: video === 'dismissed' ? 'dismissed' : video === 'unavailable' ? 'unavailable' : 'watched' });
     if (video === 'dismissed') return false;
     if (video === 'unavailable' && kind !== 'rescue') {
       update({ error: 'Şu anda video yok. Biraz sonra tekrar dene.' });

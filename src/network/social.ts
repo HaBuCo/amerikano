@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
+import { analyticsAttachment } from '@/analytics/analytics';
 import { applyEveningStatus } from './evening';
 import { markOnlineCountUnavailable, setOnlinePlayerCount } from './presence';
 import { supabase } from './supabase';
@@ -84,9 +85,13 @@ function applyData(data: SocialData | undefined) {
 export async function refreshSocial(silent = false) {
   lastListAt = Date.now();
   if (!silent) update({ loading: true, error: '' });
+  // Queued usage events ride along: the friends refresh happens anyway.
+  const analytics = analyticsAttachment();
   try {
-    applyData((await invoke({ type: 'list' })) ?? undefined);
+    applyData((await invoke({ type: 'list', analytics: analytics.payload })) ?? undefined);
+    analytics.settle(true);
   } catch (error) {
+    analytics.settle(false);
     markOnlineCountUnavailable();
     update({ loading: false, busy: false, error: error instanceof Error ? error.message : 'Arkadaş listesi alınamadı.' });
   }

@@ -128,6 +128,7 @@ export default function SettingsScreen() {
 
           <Section title={t("GİZLİLİK VE YASAL")}>
             <Row icon="privacy" label={t("Gizlilik politikası")} onPress={() => void Linking.openURL(privacyPolicyUrl(language))} accessory={external} />
+            <ToggleRow icon="stats" label={t("Kullanım verilerini paylaş")} detail={t("Oyunu geliştirmek için hangi oyunların ve ekranların kullanıldığını kaydeder. Reklam için kullanılmaz.")} value={settings.analytics} onPress={() => updateSettings({ analytics: !settings.analytics })} />
             <Row icon="terms" label={t(TERMS_LABEL)} onPress={() => void Linking.openURL(termsUrl(language))} accessory={external} />
             {adsPrivacyRequired && <Row icon="adChoices" label={t("Reklam tercihlerini yönet")} onPress={() => void manageAdsPrivacyChoices()} accessory={chevron} />}
             <Row icon="trash" label={t("Hesap ve veri silme talebi")} detail={t("Uygulama dışından silme talebi gönder")} onPress={() => void Linking.openURL(deleteAccountUrl(language))} accessory={external} last />

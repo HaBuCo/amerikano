@@ -8,6 +8,10 @@ import { useLanguage } from '@/i18n/language';
 import { setEveningGoing, useEvening } from '@/network/evening';
 import { cancelEveningReminder, notificationPermission, remindEvening, requestNotificationPermission, syncEveningReminder, type NotificationPermission } from '@/notifications/notifications';
 import { useGameSettings } from '@/settings/game-settings';
+import { track } from '@/analytics/analytics';
+
+/** Cards already reported as seen, per screen and evening: one event a day, not one per render. */
+const seen = new Set<string>();
 
 const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 const START = clock(EVENING_START_MINUTES);
@@ -19,7 +23,7 @@ const HOURS = `${START}–${clock(EVENING_END_MINUTES)}`;
  * almost all Turkish, so the card is shown only in Turkish and its copy is
  * not translated. `action` is the card's main button, if the screen has one.
  */
-export function EveningCard({ action }: { action?: { label: string; onPress: () => void } }) {
+export function EveningCard({ screen, action }: { screen: 'home' | 'online'; action?: { label: string; onPress: () => void } }) {
   const language = useLanguage();
   const { status, receivedAt, busy, error } = useEvening();
   const { settings } = useGameSettings();
@@ -33,10 +37,17 @@ export function EveningCard({ action }: { action?: { label: string; onPress: () 
   useEffect(() => {
     if (youGoing) void notificationPermission().then(setPermission);
   }, [youGoing]);
+  const visibleFor = language === 'tr' && status ? `${screen}:${status.date}` : null;
+  useEffect(() => {
+    if (!visibleFor || seen.has(visibleFor)) return;
+    seen.add(visibleFor);
+    track('evening_card', { action: 'seen', screen });
+  }, [visibleFor, screen]);
 
   if (language !== 'tr' || !status) return null;
 
   const pledge = async () => {
+    track('evening_card', { action: 'pledge', screen });
     // The reminder is the point of pledging, so this is the moment to ask for notifications.
     let allowed = await notificationPermission();
     if (settings.notifications && allowed === 'undetermined') allowed = await requestNotificationPermission();
@@ -44,6 +55,7 @@ export function EveningCard({ action }: { action?: { label: string; onPress: () 
     if (await setEveningGoing(true)) await remindEvening(status, settings.notifications);
   };
   const withdraw = async () => {
+    track('evening_card', { action: 'withdraw', screen });
     if (await setEveningGoing(false)) await cancelEveningReminder();
   };
 
@@ -70,7 +82,7 @@ export function EveningCard({ action }: { action?: { label: string; onPress: () 
       style={({ pressed }) => [s.button, busy && s.disabled, pressed && s.pressed]}>
       <Text style={s.buttonText}>{busy ? 'Kaydediliyor…' : `${when} varım`}</Text>
     </Pressable>}
-    {status.live && action && <Pressable accessibilityRole="button" onPress={action.onPress}
+    {status.live && action && <Pressable accessibilityRole="button" onPress={() => { track('evening_card', { action: screen === 'online' ? 'switch-game' : 'open-tables', screen }); action.onPress(); }}
       style={({ pressed }) => [s.button, pressed && s.pressed]}>
       <Text style={s.buttonText}>{action.label}</Text>
     </Pressable>}

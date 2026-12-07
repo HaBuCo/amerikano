@@ -67,6 +67,7 @@ function fixture(handlers: { fetch: () => Promise<Result>; action?: () => Promis
       if (name === '../game/quick-room') return { localRoomDeadline: (value: unknown) => value };
       if (name === '../game/reactions') return { cooldownPassed: () => true, reactionById: () => true };
       if (name === './latency') return { recordRoomLatency: () => {} };
+      if (name === '../analytics/online') return { trackRoomChange: () => {}, trackOnlineExit: () => {}, trackMatchmakeStart: () => {} };
       throw new Error(`Unexpected import: ${name}`);
     },
   });
