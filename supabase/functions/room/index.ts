@@ -380,7 +380,7 @@ Deno.serve(async (request) => {
           ? 'Bu masa Contract Rummy oynuyor; katılmak için uygulamayı güncelle.'
           : 'Bu masa Klasik Rummy oynuyor; katılmak için uygulamayı güncelle.');
       }
-      if (invitedRoom?.entry_fee > 0) {
+      if (invitedRoom && invitedRoom.entry_fee > 0) {
         if (command.economyVersion !== ECONOMY_VERSION) throw new Error('Ücretli masa için uygulamayı güncelle.');
         const { data: wallet } = await admin.from('coin_wallets').select('balance').eq('user_id', user.id).maybeSingle();
         if (!wallet || Number(wallet.balance) < invitedRoom.entry_fee) throw new Error('Bu masa için yeterli coinin yok.');
