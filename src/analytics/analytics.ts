@@ -19,13 +19,15 @@ let nextId = 1;
 /** null until the saved settings have loaded. */
 let enabled: boolean | null = null;
 let restored = false;
+/** The queue was emptied before the saved copy finished loading: ignore that copy. */
+let cleared = false;
 const inFlight = new Set<number>();
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 const withId = (entry: AnalyticsEntry): Queued => ({ ...entry, id: nextId++ });
 
 void AsyncStorage.getItem(STORAGE_KEY).then(raw => {
-  if (!raw || enabled === false) return;
+  if (!raw || enabled === false || cleared) return;
   const saved = JSON.parse(raw) as AnalyticsEntry[];
   if (Array.isArray(saved)) queue = [...saved.map(withId), ...queue].slice(-MAX_QUEUE);
 }).catch(() => undefined).finally(() => { restored = true; });
@@ -49,7 +51,16 @@ export function track(event: AnalyticsEvent, props: Record<string, AnalyticsValu
 /** Follows the "share usage data" setting; off clears the queue on this phone. */
 export function setAnalyticsEnabled(value: boolean) {
   enabled = value;
-  if (value) return;
+  if (!value) clearAnalyticsQueue();
+}
+
+/**
+ * Drops every event still waiting on this phone. Used when the account is
+ * deleted: the server attaches events to whoever sends them, so leftovers
+ * would otherwise land on the next account signed in here.
+ */
+export function clearAnalyticsQueue() {
+  cleared = true;
   queue = [];
   inFlight.clear();
   if (saveTimer) clearTimeout(saveTimer);

@@ -7,6 +7,8 @@ import * as WebBrowser from 'expo-web-browser';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
+import { clearAnalyticsQueue } from '@/analytics/analytics';
+
 import { isExistingAccountError, parseAuthLink } from './auth-links';
 import { isSupabaseConfigured, supabase } from './supabase';
 
@@ -319,6 +321,8 @@ export function deleteAccount() {
         await GoogleSignin.revokeAccess();
       } catch { /* The server-side account deletion has already succeeded. */ }
     }
+    // Usage events still queued here belong to the deleted account.
+    clearAnalyticsQueue();
     const localKeys = await AsyncStorage.getAllKeys();
     const accountKeys = localKeys.filter((key) => key === 'amerikano-player-profile-v1'
       || key === 'amerikano-supabase-room-v1'
