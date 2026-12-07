@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
+import { applyEveningStatus } from './evening';
 import { markOnlineCountUnavailable, setOnlinePlayerCount } from './presence';
 import { supabase } from './supabase';
 import { normalizeUsername } from './usernames';
@@ -27,6 +28,8 @@ type SocialData = {
   friendCode: string;
   /** Players active in the last two minutes; null when the server could not count them. */
   onlineCount?: number | null;
+  /** The next Amerikano Evening; kept in its own store. */
+  evening?: unknown;
   username: string;
   friends: FriendPlayer[];
   incoming: FriendPlayer[];
@@ -72,8 +75,9 @@ async function invoke(body: Record<string, unknown>) {
 
 function applyData(data: SocialData | undefined) {
   if (!data) return;
-  const { onlineCount, ...social } = data;
+  const { onlineCount, evening, ...social } = data;
   if (onlineCount !== undefined) setOnlinePlayerCount(onlineCount);
+  applyEveningStatus(evening);
   update({ ...social, loading: false, busy: false, error: '' });
 }
 

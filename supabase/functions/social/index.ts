@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { enforceRateLimit, publicErrorMessage } from '../_shared/guard.ts';
 import { sendPush, tokensFor } from '../_shared/push.ts';
 import { authenticatedUserId } from '../_shared/auth.ts';
+import { eveningStatus, setEveningPledge } from '../_shared/evening.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -19,7 +20,8 @@ type Command =
   | { type: 'invite'; userId: string; roomCode: string }
   | { type: 'dismiss-invite'; inviteId: string }
   | { type: 'push-token'; token: string; platform: string; language: string }
-  | { type: 'push-token-remove'; token: string };
+  | { type: 'push-token-remove'; token: string }
+  | { type: 'evening-rsvp'; going: boolean };
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -97,9 +99,11 @@ Deno.serve(async (request) => {
 
     const list = async () => {
       const now = new Date();
-      const [online, { data: me }, { data: relations, error: relationError }, { data: inviteRows, error: inviteError }] = await Promise.all([
+      const [online, evening, { data: me }, { data: relations, error: relationError }, { data: inviteRows, error: inviteError }] = await Promise.all([
         // The home screen's online count rides on the friends refresh instead of a call of its own.
         onlineCount().catch(() => null),
+        // So does the Amerikano Evening banner.
+        eveningStatus(admin, user.id),
         admin.from('profiles').select('friend_code, username').eq('user_id', user.id).single(),
         admin.from('friendships').select('user_low, user_high, requested_by, status, created_at')
           .or(`user_low.eq.${user.id},user_high.eq.${user.id}`),
@@ -181,7 +185,7 @@ Deno.serve(async (request) => {
         }] : [];
       });
 
-      return { friendCode: me?.friend_code ?? '', username: me?.username ?? '', friends, incoming, outgoing, invites, onlineCount: online };
+      return { friendCode: me?.friend_code ?? '', username: me?.username ?? '', friends, incoming, outgoing, invites, onlineCount: online, evening };
     };
 
     if (command.type === 'list') return json(await list());
@@ -327,6 +331,13 @@ Deno.serve(async (request) => {
       }, { onConflict: 'token' });
       if (error) throw error;
       return json({ ok: true });
+    }
+
+    if (command.type === 'evening-rsvp') {
+      await enforceRateLimit(admin, user.id, 'evening-rsvp', 10, 600);
+      if (typeof command.going !== 'boolean') throw new Error('Geçersiz istek.');
+      await setEveningPledge(admin, user.id, command.going);
+      return json({ ok: true, evening: await eveningStatus(admin, user.id) });
     }
 
     if (command.type === 'push-token-remove') {

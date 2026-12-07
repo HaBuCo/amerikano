@@ -9,6 +9,7 @@ import { GameTable, type FriendStatus } from '@/components/game-table';
 import { refreshSocial, requestFriend, respondFriend, socialError, useSocial } from '@/network/social';
 import { WaitingTable } from '@/components/waiting-table';
 import { RoomTierCard } from '@/components/room-tier-card';
+import { EveningCard } from '@/components/evening-card';
 import { kit, Note, PrimaryButton, ScreenHeader, SecondaryButton } from '@/components/screen-kit';
 import { RoundIntro } from '@/components/round-intro';
 import { palette as p } from '@/constants/palette';
@@ -23,6 +24,7 @@ import { coinPackForGap, COIN_PACKS } from '@/store/catalog';
 import { MIN_GAME_PLAYERS } from '@/game/engine';
 import { contractForRound, contractIndexForRound, openingJokerRestricted, roundCountForGame } from '@/game/game-rules';
 import { QUICK_ROOM_TARGET } from '@/game/quick-room';
+import { isEveningLive } from '@/game/evening';
 import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { GameAction, type GameVariant } from '@/game/types';
 import { HOUSE_CUT_PERCENT, RESCUE_BELOW, RESCUE_COINS, RESCUE_FREE_COINS, ROOM_TIERS, TABLE_BADGES, winAdBonus, type RoomEntryFee } from '@/game/coin-economy';
@@ -51,7 +53,7 @@ export default function OnlineScreen() {
   const profileState = usePlayerProfile();
   const wallet = useWallet();
   const adBonus = useAdBonus();
-  const { settings } = useGameSettings();
+  const { settings, updateSettings } = useGameSettings();
   const variant = selectedVariant(settings);
   const VARIANT_LABELS: Record<GameVariant, string> = { amerikano: t("Amerikano"), rummy: t("Klasik Rummy"), contract: t("Contract Rummy") };
   const name = profileState.profile?.username || '';
@@ -303,6 +305,8 @@ export default function OnlineScreen() {
           {adBonus.kind === 'rescue' && !!adBonus.error && <Text style={s.hint}>{localizeMessage(adBonus.error)}</Text>}
           <SecondaryButton icon="store" label={t("Mağazaya git")} onPress={() => router.push('/store' as Href)} />
         </View>}
+        {/* The evening is for Amerikano: a player on another game is offered the switch, then picks a table below. */}
+        <EveningCard action={variant !== 'amerikano' ? { label: "Amerikano’ya geç", onPress: () => updateSettings({ variant: 'amerikano' }) } : undefined} />
         {/* Waiting counts are shown on every tier card, so both screens must offer a way to sit at those public tables. */}
         {(quick === '1' || openTables.length > 0) && <View style={s.section}>
           <Text style={s.sectionTitle}>{t("BEKLEYEN MASALAR")}</Text>
@@ -425,6 +429,9 @@ export default function OnlineScreen() {
         </> : <View style={s.matchCard}>
           <Text style={s.matchTitle}>{quickSeconds === null ? t("{0}/{1} oyuncu bulundu", [connectedPlayers, QUICK_ROOM_TARGET]) : connectedPlayers >= QUICK_ROOM_TARGET ? t("Masa hazır · {0} saniye içinde başlıyor", [quickSeconds]) : t("4. oyuncu aranıyor · {0} saniye içinde başlıyor", [quickSeconds])}</Text>
           <Text style={s.hintCentered}>{quickSeconds === null ? t("{0} oyuncu aranıyor. Hızlı masa en az 3 kişiyle başlar.", [Math.max(0, QUICK_ROOM_TARGET - connectedPlayers)]) : connectedPlayers < QUICK_ROOM_TARGET ? t("Dördüncü oyuncu gelmezse 3 kişiyle başlayacaksınız.") : t("Masadan ayrılma; oyun otomatik başlayacak.")}</Text>
+          {/* During the evening the server waits longer before bots sit down; say why the wait is longer. */}
+          {quickSeconds === null && language === 'tr' && room.variant === 'amerikano' && isEveningLive(clock) &&
+            <Text style={s.waitNotice}>Amerikano Akşamı: diğer oyuncular bekleniyor…</Text>}
           {recommendedFee !== null && recommendedActivity && recommendedFee !== room.entryFee && recommendedActivity.closestTablePlayers > connectedPlayers && <>
             <Text style={s.waitNotice}>{t('{0} coin masasında {1} oyuncu bekliyor.', [recommendedFee, recommendedActivity.waitingPlayers])}</Text>
             <SecondaryButton label={t('Masa seçimine dön')} disabled={busyOffline} onPress={() => {

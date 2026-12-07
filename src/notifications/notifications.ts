@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { translate, type Language } from '@/i18n/translate';
 import { supabase } from '@/network/supabase';
+import { EVENING_REMINDER_LEAD_MS, eveningReminderAt } from '@/game/evening';
 import { comebackReminderAt, dailyGiftReminderAt, dailyGiftReminderCopy } from './reminder-times';
 
 export type NotificationPermission = 'granted' | 'denied' | 'undetermined' | 'unavailable';
@@ -13,6 +14,9 @@ const TOKEN_KEY = 'amerikano:push-token:v1';
 const DAILY_GIFT_ID = 'daily-gift';
 const COMEBACK_IDS = [{ id: 'comeback-2', days: 2 }, { id: 'comeback-5', days: 5 }] as const;
 const TABLE_WAITING_ID = 'table-waiting';
+const EVENING_ID = 'amerikano-evening';
+/** The evening whose reminder is already scheduled on this phone. */
+let eveningScheduledFor = '';
 /** How long after leaving a running online game the table reminder fires. */
 const TABLE_WAITING_DELAY_MS = 2 * 60_000;
 /** Screens a notification may open. Anything else in a payload is ignored. */
@@ -83,7 +87,8 @@ async function schedule(id: string, date: Date, title: string, body: string, url
 }
 
 async function cancelReminders() {
-  await Promise.all([DAILY_GIFT_ID, TABLE_WAITING_ID, ...COMEBACK_IDS.map(item => item.id)]
+  eveningScheduledFor = '';
+  await Promise.all([DAILY_GIFT_ID, TABLE_WAITING_ID, EVENING_ID, ...COMEBACK_IDS.map(item => item.id)]
     .map(id => Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined)));
 }
 
@@ -151,7 +156,11 @@ export async function syncNotifications({ enabled, language, userId, dailyClaime
       await schedule(DAILY_GIFT_ID, at, title, body, '/');
     }
     const [twoDays, fiveDays] = COMEBACK_IDS;
-    await schedule(twoDays.id, comebackReminderAt(now, twoDays.days), tr('Masalar seni özledi'),
+    // At 19:00 the quick tables are nearly empty. Turkish players are pointed at
+    // the Amerikano Evening instead, when the others are there too.
+    if (language === 'tr') await schedule(twoDays.id, new Date(eveningReminderAt(now.getTime(), twoDays.days)), 'Amerikano Akşamı başlıyor',
+      '21:30’da masalar doluyor. Gel, bir el oynayalım.', '/online?quick=1');
+    else await schedule(twoDays.id, comebackReminderAt(now, twoDays.days), tr('Masalar seni özledi'),
       tr('Bir el Amerikano’ya ne dersin? Rakipler hazır.'), '/online?quick=1');
     await schedule(fiveDays.id, comebackReminderAt(now, fiveDays.days), tr('Kartlar karıldı, yerin hazır'),
       tr('Bir süredir yoksun. Günlük hediyeni al ve bir el oyna.'), '/');
@@ -184,6 +193,38 @@ export async function remindOpenTable(enabled: boolean, language: Language) {
 export async function cancelOpenTableReminder() {
   if (!supported) return;
   await Notifications.cancelScheduledNotificationAsync(TABLE_WAITING_ID).catch(() => undefined);
+}
+
+/**
+ * A pledge to the Amerikano Evening: remind the player on this phone shortly
+ * before it starts. Safe to call on every status update; it schedules once per evening.
+ */
+export async function remindEvening(evening: { date: string; startsAt: number }, enabled: boolean) {
+  if (!supported || !enabled || eveningScheduledFor === evening.date) return;
+  const at = evening.startsAt - EVENING_REMINDER_LEAD_MS;
+  if (at <= Date.now()) return;
+  try {
+    if (await notificationPermission() !== 'granted') return;
+    await ensureChannel();
+    await schedule(EVENING_ID, new Date(at), 'Amerikano Akşamı 5 dakika sonra',
+      'Söz verdin, masalar doluyor. Gel, oyuncular seni bekliyor.', '/online?quick=1');
+    eveningScheduledFor = evening.date;
+  } catch (error) {
+    if (__DEV__) console.warn('Evening reminder failed', error);
+  }
+}
+
+/** The pledge was taken back. */
+export async function cancelEveningReminder() {
+  if (!supported) return;
+  eveningScheduledFor = '';
+  await Notifications.cancelScheduledNotificationAsync(EVENING_ID).catch(() => undefined);
+}
+
+/** Follows the server: a pledge made on another phone is reminded here too, one taken back is dropped. */
+export async function syncEveningReminder(evening: { date: string; startsAt: number; youGoing: boolean }, enabled: boolean) {
+  if (evening.youGoing) await remindEvening(evening, enabled);
+  else if (eveningScheduledFor === evening.date) await cancelEveningReminder();
 }
 
 /** Returns the in-app route a tapped notification asks for, if it is allowed. */

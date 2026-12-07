@@ -3,6 +3,8 @@ import { actingPlayerId, applyAction, armTurnTimer, cedeSeatToBot, expireTurn, e
 import { validVariant } from '../../../src/game/game-rules.ts';
 import { createSeatedRoomGame } from '../../../src/game/room-game.ts';
 import { QUICK_ROOM_MINIMUM, QUICK_ROOM_BOT_WAIT_MS, quickRoomStartsAt } from '../../../src/game/quick-room.ts';
+import { quickRoomBotWaitMs } from '../../../src/game/evening.ts';
+import { eveningStatus, markEveningShowUp } from '../_shared/evening.ts';
 import { botAction } from '../../../src/game/bot.ts';
 import { projectGame } from '../../../src/game/view.ts';
 import type { GameAction, GameState, GameVariant } from '../../../src/game/types.ts';
@@ -221,7 +223,8 @@ Deno.serve(async (request) => {
       const startsAt = publicWaiting ? quickRoomStartsAt(connectedCount, roomRecord.quick_three_since, roomRecord.quick_four_since) : undefined;
       const joinedAt = members.find(member => member.user_id === user.id)?.joined_at;
       const botFillAvailableAt = publicWaiting && connectedCount < QUICK_ROOM_MINIMUM && joinedAt
-        ? Date.parse(joinedAt) + QUICK_ROOM_BOT_WAIT_MS : undefined;
+        // During the Amerikano Evening people are about, so the table waits longer for them before bots sit down.
+        ? Date.parse(joinedAt) + quickRoomBotWaitMs(variantForRuleset(roomRecord.ruleset), Date.now(), QUICK_ROOM_BOT_WAIT_MS) : undefined;
       let myPrize = 0;
       if (roomRecord.status === 'finished' && roomRecord.entry_fee > 0) {
         const { data: entry, error: entryError } = await admin.from('room_coin_entries')
@@ -310,23 +313,26 @@ Deno.serve(async (request) => {
       }
       const rows = (data ?? []) as { token: string; language: string; entry_fee: number; waiting_players: number }[];
       if (!rows.length) return;
+      // The database sends these only to Turkish players during the Amerikano Evening.
       const tier = ROOM_TIERS.find(item => item.fee === rows[0].entry_fee)?.name ?? 'Hızlı';
       const waiting = Number(rows[0].waiting_players);
       await sendPush(admin, rows, language => language === 'en'
         ? { title: `${ENGLISH_TIER_NAMES[tier] ?? 'Quick'} table is waiting`, body: `${waiting} ${waiting === 1 ? 'player is' : 'players are'} waiting for opponents. Take a seat and start.` }
-        : { title: `${tier} masası seni bekliyor`, body: `${waiting} oyuncu rakip bekliyor. Otur, oyun hemen başlasın.` }, '/online?quick=1');
+        : { title: 'Amerikano Akşamı başladı', body: `${tier} masasında ${waiting} oyuncu bekliyor. Otur, oyun hemen başlasın.` }, '/online?quick=1');
     };
 
     if (command.type === 'activity') {
       await enforceRateLimit(admin, user.id, 'room-activity', 60, 600);
       const ruleset = rulesetForVariant(validVariant(command.variant));
-      const [{ data, error }, highlights] = await Promise.all([
+      const [{ data, error }, highlights, evening] = await Promise.all([
         admin.rpc('quick_room_activity', { p_ruleset: ruleset }),
         admin.rpc('table_highlights', { p_ruleset: ruleset }),
+        // Sent for every game: a Rummy player is offered the switch to the Amerikano Evening.
+        eveningStatus(admin, user.id),
       ]);
       if (error) throw error;
       // Highlights are a nicety; the table counts still load without them.
-      return reply({ activity: data ?? [], highlights: highlights.error ? null : highlights.data });
+      return reply({ activity: data ?? [], highlights: highlights.error ? null : highlights.data, evening });
     }
 
     if (command.type === 'claim-daily') {
@@ -410,6 +416,7 @@ Deno.serve(async (request) => {
       if (!targetRoomId) throw new Error('Uygun masa oluşturulamadı; yeniden dene.');
       await admin.from('room_members').update({ ready: true })
         .eq('room_id', targetRoomId).eq('user_id', user.id);
+      if (validVariant(command.variant) === 'amerikano') await markEveningShowUp(admin, user.id);
       return reply({ roomId: targetRoomId, room: await roomView(targetRoomId) });
     }
 

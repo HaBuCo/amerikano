@@ -14,6 +14,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AdBanner } from '@/components/ad-banner';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { AuthPanel } from '@/components/auth-panel';
+import { EveningCard } from '@/components/evening-card';
 import { PlayerAvatar } from '@/components/player-avatar';
 import { PlayingCard } from '@/components/playing-card';
 import { palette as p } from '@/constants/palette';
@@ -233,6 +234,10 @@ export default function HomeScreen() {
             </View>
           </View>
 
+          <EveningCard action={{ label: 'Amerikano masalarına git', onPress: () => {
+            if (variant !== 'amerikano') updateSettings({ variant: 'amerikano' });
+            router.push('/online?quick=1');
+          } }} />
           {giftReady && <Pressable accessibilityRole="button" accessibilityLabel={t("Günlük hediye, {0}. gün: +{1} coin al", [streak.day, giftCoins])} disabled={wallet.claiming} onPress={() => void claimDailyCoins()} style={({ pressed }) => [s.gift, wallet.claiming && s.disabled, pressed && s.pressed]}>
             <View style={s.giftHead}>
               <View style={s.giftIcon}><AppIcon name="gift" size={18} color={p.ink} /></View>
