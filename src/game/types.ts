@@ -80,6 +80,8 @@ export type BotDifficulty = 'easy' | 'normal' | 'hard';
 export type BotSpeed = 'fast' | 'normal' | 'relaxed';
 export type RoundIntroMode = 'short' | 'detailed' | 'off';
 export type GameVariant = 'amerikano' | 'rummy' | 'contract';
+/** Online Amerikano tables come in the full 12 deals or a short 6. */
+export type TableLength = 'full' | 'short';
 export type RummyOpeningPoints = 0 | 30 | 40 | 51;
 
 export type GameRules = {
@@ -93,8 +95,8 @@ export type GameRules = {
   claimsEnabled: boolean;
   claimTimeoutMs: number;
   playableDiscardPenalty: boolean;
-  /** Number of classic opening contracts that cannot contain a Joker. */
-  jokerOpeningRestrictionRounds: 0 | 4 | 5;
+  /** Number of opening deals in which the first meld cannot contain a Joker (2 on short online tables). */
+  jokerOpeningRestrictionRounds: 0 | 2 | 4 | 5;
   /** Legacy compatibility flag; normalized from jokerOpeningRestrictionRounds. */
   jokerOpeningRestriction: boolean;
   botDifficulty: BotDifficulty;

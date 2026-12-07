@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { actingPlayerId, applyAction, armTurnTimer, cedeSeatToBot, expireTurn, explainInvalidAction, MIN_GAME_PLAYERS, reclaimBotSeat, resetMissedTurns, rulesetForVariant, variantForRuleset } from '../../../src/game/engine.ts';
-import { validVariant } from '../../../src/game/game-rules.ts';
+import { actingPlayerId, applyAction, armTurnTimer, cedeSeatToBot, expireTurn, explainInvalidAction, lengthForRuleset, MIN_GAME_PLAYERS, reclaimBotSeat, resetMissedTurns, rulesetForVariant, rulesForTable, variantForRuleset } from '../../../src/game/engine.ts';
+import { validTableLength, validVariant } from '../../../src/game/game-rules.ts';
 import { createSeatedRoomGame } from '../../../src/game/room-game.ts';
 import { QUICK_ROOM_MINIMUM, QUICK_ROOM_BOT_WAIT_MS, quickRoomStartsAt } from '../../../src/game/quick-room.ts';
 import { quickRoomBotWaitMs } from '../../../src/game/evening.ts';
@@ -8,7 +8,7 @@ import { eveningStatus, markEveningShowUp } from '../_shared/evening.ts';
 import { recordAnalytics } from '../_shared/analytics.ts';
 import { botAction } from '../../../src/game/bot.ts';
 import { projectGame } from '../../../src/game/view.ts';
-import type { GameAction, GameState, GameVariant } from '../../../src/game/types.ts';
+import type { GameAction, GameState, GameVariant, TableLength } from '../../../src/game/types.ts';
 import { authenticatedUserId } from '../_shared/auth.ts';
 import { enforceRateLimit, publicErrorMessage } from '../_shared/guard.ts';
 import { sendPush } from '../_shared/push.ts';
@@ -42,10 +42,12 @@ type Command =
   | { type: 'claim-rescue'; withAdBonus?: boolean }
   // Clients without a variant predate classic rummy and always play Amerikano.
   // analytics: events the app queued, carried along instead of a request of their own.
-  | { type: 'activity'; variant?: GameVariant; analytics?: unknown }
-  | { type: 'create'; name: string; entryFee?: number; economyVersion?: number; variant?: GameVariant }
-  | { type: 'join'; code: string; name: string; economyVersion?: number; variants?: GameVariant[] }
-  | { type: 'matchmake'; name: string; entryFee?: number; economyVersion?: number; variant?: GameVariant }
+  // Clients without a length predate short tables and always play the full 12 deals;
+  // `lengths` on join lists the table lengths the client can seat at.
+  | { type: 'activity'; variant?: GameVariant; length?: TableLength; analytics?: unknown }
+  | { type: 'create'; name: string; entryFee?: number; economyVersion?: number; variant?: GameVariant; length?: TableLength }
+  | { type: 'join'; code: string; name: string; economyVersion?: number; variants?: GameVariant[]; lengths?: TableLength[] }
+  | { type: 'matchmake'; name: string; entryFee?: number; economyVersion?: number; variant?: GameVariant; length?: TableLength }
   | { type: 'fetch'; roomId: string }
   | { type: 'ready'; roomId: string; ready: boolean }
   | { type: 'add-bot'; roomId: string; language?: string }
@@ -110,8 +112,8 @@ function advanceBots(state: GameState) {
   return current;
 }
 
-function createRoomGame(members: { id: string; name: string; isBot: boolean }[], variant: GameVariant) {
-  const game = createSeatedRoomGame(members, secureRandom, { variant });
+function createRoomGame(members: { id: string; name: string; isBot: boolean }[], variant: GameVariant, length: TableLength) {
+  const game = createSeatedRoomGame(members, secureRandom, rulesForTable(variant, length, secureRandom));
   return advanceBots(armTurnTimer(game));
 }
 
@@ -241,6 +243,7 @@ Deno.serve(async (request) => {
         status: roomRecord.status,
         visibility: roomRecord.visibility ?? 'private',
         variant: variantForRuleset(roomRecord.ruleset),
+        length: lengthForRuleset(roomRecord.ruleset),
         you: user.id,
         revision: roomRecord.revision,
         entryFee: roomRecord.entry_fee,
@@ -292,7 +295,7 @@ Deno.serve(async (request) => {
       const activeMembers = currentView.members.filter((member) => member.connected);
       if (activeMembers.length < QUICK_ROOM_MINIMUM) return false;
       if (currentView.entryFee > 0 && activeMembers.filter(member => !member.isBot).length < 2) return false;
-      const game = createRoomGame(activeMembers, currentView.variant);
+      const game = createRoomGame(activeMembers, currentView.variant, currentView.length);
       const commit = await admin.rpc('commit_room_state', {
         target_room: targetRoomId,
         expected_revision: currentView.revision,
@@ -306,7 +309,7 @@ Deno.serve(async (request) => {
 
     // Invites recently active players to a quick table that has been waiting
     // for a while. The database claims each room once and rate-limits players.
-    const announceWaitingTable = async (targetRoomId: string) => {
+    const announceWaitingTable = async (targetRoomId: string, length: TableLength) => {
       const { data, error } = await Promise.resolve(admin.rpc('claim_waiting_table_push', { p_room_id: targetRoomId }))
         .catch((failure: unknown) => ({ data: null, error: failure instanceof Error ? failure : new Error(String(failure)) }));
       if (error) {
@@ -318,14 +321,16 @@ Deno.serve(async (request) => {
       // The database sends these only to Turkish players during the Amerikano Evening.
       const tier = ROOM_TIERS.find(item => item.fee === rows[0].entry_fee)?.name ?? 'Hızlı';
       const waiting = Number(rows[0].waiting_players);
+      // A short table has its own queue: say so, or a player set to 12 deals would not find it.
+      const short = length === 'short';
       await sendPush(admin, rows, language => language === 'en'
-        ? { title: `${ENGLISH_TIER_NAMES[tier] ?? 'Quick'} table is waiting`, body: `${waiting} ${waiting === 1 ? 'player is' : 'players are'} waiting for opponents. Take a seat and start.` }
-        : { title: 'Amerikano Akşamı başladı', body: `${tier} masasında ${waiting} oyuncu bekliyor. Otur, oyun hemen başlasın.` }, '/online?quick=1', 'waiting-table');
+        ? { title: `${short ? '6-round ' : ''}${ENGLISH_TIER_NAMES[tier] ?? 'Quick'} table is waiting`, body: `${waiting} ${waiting === 1 ? 'player is' : 'players are'} waiting for opponents. Take a seat and start.` }
+        : { title: 'Amerikano Akşamı başladı', body: `${short ? '6 ellik ' : ''}${tier} masasında ${waiting} oyuncu bekliyor. Otur, oyun hemen başlasın.` }, '/online?quick=1', 'waiting-table');
     };
 
     if (command.type === 'activity') {
       await enforceRateLimit(admin, user.id, 'room-activity', 60, 600);
-      const ruleset = rulesetForVariant(validVariant(command.variant));
+      const ruleset = rulesetForVariant(validVariant(command.variant), validTableLength(command.length));
       const [{ data, error }, highlights, evening] = await Promise.all([
         admin.rpc('quick_room_activity', { p_ruleset: ruleset }),
         admin.rpc('table_highlights', { p_ruleset: ruleset }),
@@ -361,7 +366,7 @@ Deno.serve(async (request) => {
       let roomId: string | null = null;
       for (let attempt = 0; attempt < 8 && !roomId; attempt += 1) {
         const result = await admin.rpc('create_coin_room', {
-          p_code: roomCode(), p_user_id: user.id, p_name: name, p_ruleset: rulesetForVariant(validVariant(command.variant)), p_entry_fee: fee,
+          p_code: roomCode(), p_user_id: user.id, p_name: name, p_ruleset: rulesetForVariant(validVariant(command.variant), validTableLength(command.length)), p_entry_fee: fee,
         });
         if (!result.error) roomId = result.data as string;
         else if (result.error.message.includes('insufficient coins')) throw new Error('Bu masa için yeterli coinin yok.');
@@ -382,6 +387,10 @@ Deno.serve(async (request) => {
         throw new Error(variantForRuleset(invitedRoom.ruleset) === 'contract'
           ? 'Bu masa Contract Rummy oynuyor; katılmak için uygulamayı güncelle.'
           : 'Bu masa Klasik Rummy oynuyor; katılmak için uygulamayı güncelle.');
+      }
+      // Older clients would play a short table without being told its stakes are halved.
+      if (invitedRoom && !(command.lengths ?? ['full']).includes(lengthForRuleset(invitedRoom.ruleset))) {
+        throw new Error('Bu masa 6 el oynuyor; katılmak için uygulamayı güncelle.');
       }
       if (invitedRoom && invitedRoom.entry_fee > 0) {
         if (command.economyVersion !== ECONOMY_VERSION) throw new Error('Ücretli masa için uygulamayı güncelle.');
@@ -410,7 +419,7 @@ Deno.serve(async (request) => {
       let targetRoomId: string | null = null;
       for (let attempt = 0; attempt < 8 && !targetRoomId; attempt += 1) {
         const result = await admin.rpc('matchmake_coin_room', {
-          p_code: roomCode(), p_user_id: user.id, p_name: await accountName(), p_ruleset: rulesetForVariant(validVariant(command.variant)), p_entry_fee: fee,
+          p_code: roomCode(), p_user_id: user.id, p_name: await accountName(), p_ruleset: rulesetForVariant(validVariant(command.variant), validTableLength(command.length)), p_entry_fee: fee,
         });
         if (!result.error) targetRoomId = result.data as string;
         else if (result.error.message.includes('insufficient coins')) throw new Error('Bu masa için yeterli coinin yok.');
@@ -428,7 +437,7 @@ Deno.serve(async (request) => {
     if (command.type === 'fetch') {
       const currentView = await roomView(command.roomId);
       if (currentView.status === 'waiting' && currentView.visibility === 'public') {
-        await announceWaitingTable(command.roomId);
+        await announceWaitingTable(command.roomId, currentView.length);
       }
       if (currentView.status === 'waiting' &&
           currentView.startsAt && currentView.startsAt <= Date.now()) {
@@ -568,7 +577,7 @@ Deno.serve(async (request) => {
       if (currentView.entryFee > 0 && currentView.members.filter(member => !member.isBot).length < 2) {
         throw new Error('Ücretli masada en az 2 gerçek oyuncu gerekli.');
       }
-      const game = createRoomGame(currentView.members, currentView.variant);
+      const game = createRoomGame(currentView.members, currentView.variant, currentView.length);
       const commit = await admin.rpc('commit_room_state', {
         target_room: command.roomId,
         expected_revision: currentView.revision,
@@ -588,7 +597,7 @@ Deno.serve(async (request) => {
       if (currentView.hostId !== user.id && !hostIsBot) throw new Error('Yeni maçı yalnızca oda sahibi başlatabilir.');
       if (currentView.status !== 'finished' || currentView.game?.phase !== 'game-over') throw new Error('Maç henüz tamamlanmadı.');
       await recordResult(command.roomId, roomState?.state as GameState);
-      const game = createRoomGame(currentView.members, currentView.variant);
+      const game = createRoomGame(currentView.members, currentView.variant, currentView.length);
       const commit = await admin.rpc('commit_room_state', {
         target_room: command.roomId,
         expected_revision: currentView.revision,

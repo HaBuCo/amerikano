@@ -62,6 +62,16 @@ export function potAfterHouseCut(pot: number) {
   return pot - Math.floor(pot * HOUSE_CUT_PERCENT / 100);
 }
 
+/**
+ * Short (6-deal) tables play for half stakes with the same entry fee: each
+ * player gets halfway between their full-table award and their fee after the
+ * house cut. Wins and losses are about halved; the table still keeps its cut.
+ * Mirrored in public.record_online_game_result.
+ */
+export function shortTablePayout(award: number, entryFee: number) {
+  return Math.floor((award + entryFee - Math.floor(entryFee * HOUSE_CUT_PERCENT / 100)) / 2);
+}
+
 /** Watching a video after winning a paid match adds the net win again, up to this cap. */
 export const WIN_AD_BONUS_CAP = 1000;
 export const WIN_AD_DAILY_LIMIT = 3;

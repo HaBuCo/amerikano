@@ -76,21 +76,21 @@ test('a quick-table wait that turns into a match reports the wait, then the fini
     [{ ...seated, status: 'finished', game: game(11, 'game-over'), revision: 9 }, now + 1_905_000],
   ]);
   assert.deepEqual(events, [
-    { event: 'matchmake_result', props: { variant: 'amerikano', fee: 100, outcome: 'started', seconds: 31, humans: 2, bots: 2 } },
-    { event: 'online_game_end', props: { variant: 'amerikano', fee: 100, quick: true, outcome: 'finished', humans: 2, seconds: 1869, round: 12, rounds: 12 } },
+    { event: 'matchmake_result', props: { variant: 'amerikano', length: 'full', fee: 100, outcome: 'started', seconds: 31, humans: 2, bots: 2 } },
+    { event: 'online_game_end', props: { variant: 'amerikano', length: 'full', fee: 100, quick: true, outcome: 'finished', humans: 2, seconds: 1869, round: 12, rounds: 12 } },
   ]);
 });
 
 test('leaving the waiting table reports a cancelled wait', () => {
   const { events } = run([[room({}), now], [null, now + 40_000]]);
-  assert.deepEqual(events, [{ event: 'matchmake_result', props: { variant: 'amerikano', fee: 100, outcome: 'cancelled', seconds: 40 } }]);
+  assert.deepEqual(events, [{ event: 'matchmake_result', props: { variant: 'amerikano', length: 'full', fee: 100, outcome: 'cancelled', seconds: 40 } }]);
 });
 
 test('walking away from a running match reports the round once, and a later room loss adds nothing', () => {
   const playing = room({ status: 'playing', members: [member('a'), member('b'), member('c')], game: game(3) });
   const started = run([[playing, now]]);
   const exit = observeOnlineExit(started.state, playing, 'exited', now + 600_000);
-  assert.deepEqual(exit.events, [{ event: 'online_game_end', props: { variant: 'amerikano', fee: 100, quick: true, outcome: 'exited', humans: 3, seconds: 600, round: 4, rounds: 12 } }]);
+  assert.deepEqual(exit.events, [{ event: 'online_game_end', props: { variant: 'amerikano', length: 'full', fee: 100, quick: true, outcome: 'exited', humans: 3, seconds: 600, round: 4, rounds: 12 } }]);
   assert.equal(observeOnlineExit(exit.state, playing, 'forfeited', now + 601_000).events.length, 0);
   assert.equal(observeRoomChange(exit.state, playing, null, now + 700_000).events.length, 0);
 });
@@ -105,4 +105,18 @@ test('a room that disappears mid-match counts as left; a private rematch is a ne
     [{ ...playing, game: game(1, 'game-over') }, now + 3_000],
   ]);
   assert.deepEqual(events.map(item => [item.props.outcome, item.props.quick]), [['finished', false], ['finished', false]]);
+});
+
+test('a short table reports its length with the wait and the match', () => {
+  const shortGame = { roundIndex: 5, phase: 'game-over', rules: { variant: 'amerikano', contractSequence: [0, 2, 5, 7, 10, 11] } } as unknown as RoomView['game'];
+  const seated = room({ length: 'short', members: [member('a'), member('b'), member('c')] });
+  const { events } = run([
+    [room({ length: 'short' }), now],
+    [{ ...seated, status: 'playing', game: { ...shortGame!, roundIndex: 0, phase: 'play' } }, now + 10_000],
+    [{ ...seated, status: 'finished', game: shortGame }, now + 910_000],
+  ]);
+  assert.deepEqual(events.map(item => [item.event, item.props.length, item.props.rounds]), [
+    ['matchmake_result', 'short', undefined],
+    ['online_game_end', 'short', 6],
+  ]);
 });

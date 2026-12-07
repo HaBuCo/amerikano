@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
-import { GameAction, type GameVariant } from '../game/types';
+import { GameAction, type GameVariant, type TableLength } from '../game/types';
 import { ECONOMY_VERSION } from '../game/coin-economy';
 import { localRoomDeadline } from '../game/quick-room';
 import { cooldownPassed, reactionById } from '../game/reactions';
@@ -352,18 +352,21 @@ export async function sendRoom(message: ClientMessage) {
   }
 }
 
-// Joining by code takes the room's own game; this client can seat at either.
+// Joining by code takes the room's own game and length; this client can seat at any of them.
 const SUPPORTED_VARIANTS: GameVariant[] = ['amerikano', 'rummy', 'contract'];
+const SUPPORTED_LENGTHS: TableLength[] = ['full', 'short'];
+/** Only Amerikano comes in two lengths. */
+const lengthFor = (variant: GameVariant, length: TableLength): TableLength => variant === 'amerikano' ? length : 'full';
 
-export function enterRoom(name: string, code?: string, entryFee = 100, variant: GameVariant = 'amerikano') {
+export function enterRoom(name: string, code?: string, entryFee = 100, variant: GameVariant = 'amerikano', length: TableLength = 'full') {
   return sendRoom(code
-    ? { type: 'join', name, code: code.toUpperCase(), economyVersion: ECONOMY_VERSION, variants: SUPPORTED_VARIANTS }
-    : { type: 'create', name, entryFee, economyVersion: ECONOMY_VERSION, variant });
+    ? { type: 'join', name, code: code.toUpperCase(), economyVersion: ECONOMY_VERSION, variants: SUPPORTED_VARIANTS, lengths: SUPPORTED_LENGTHS }
+    : { type: 'create', name, entryFee, economyVersion: ECONOMY_VERSION, variant, length: lengthFor(variant, length) });
 }
 
-export function enterQuickRoom(name: string, entryFee = 100, variant: GameVariant = 'amerikano') {
-  trackMatchmakeStart(variant, entryFee);
-  return sendRoom({ type: 'matchmake', name, entryFee, economyVersion: ECONOMY_VERSION, variant });
+export function enterQuickRoom(name: string, entryFee = 100, variant: GameVariant = 'amerikano', length: TableLength = 'full') {
+  trackMatchmakeStart(variant, entryFee, lengthFor(variant, length));
+  return sendRoom({ type: 'matchmake', name, entryFee, economyVersion: ECONOMY_VERSION, variant, length: lengthFor(variant, length) });
 }
 
 export async function leaveWaitingRoom() {

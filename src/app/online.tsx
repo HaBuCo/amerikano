@@ -10,7 +10,7 @@ import { refreshSocial, requestFriend, respondFriend, socialError, useSocial } f
 import { WaitingTable } from '@/components/waiting-table';
 import { RoomTierCard } from '@/components/room-tier-card';
 import { EveningCard } from '@/components/evening-card';
-import { kit, Note, PrimaryButton, ScreenHeader, SecondaryButton } from '@/components/screen-kit';
+import { kit, Note, PrimaryButton, ScreenHeader, SecondaryButton, Segmented } from '@/components/screen-kit';
 import { RoundIntro } from '@/components/round-intro';
 import { palette as p } from '@/constants/palette';
 import { refreshPlayerProfile, usePlayerProfile } from '@/network/profile';
@@ -26,7 +26,7 @@ import { contractForRound, contractIndexForRound, openingJokerRestricted, roundC
 import { QUICK_ROOM_TARGET } from '@/game/quick-room';
 import { isEveningLive } from '@/game/evening';
 import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
-import { GameAction, type GameVariant } from '@/game/types';
+import { GameAction, type GameVariant, type TableLength } from '@/game/types';
 import { HOUSE_CUT_PERCENT, RESCUE_BELOW, RESCUE_COINS, RESCUE_FREE_COINS, ROOM_TIERS, TABLE_BADGES, winAdBonus, type RoomEntryFee } from '@/game/coin-economy';
 import { recommendRoomFee } from '@/game/room-recommendation';
 import { fetchLobby, type RoomActivity, type TableHighlights } from '@/network/room-activity';
@@ -55,6 +55,8 @@ export default function OnlineScreen() {
   const adBonus = useAdBonus();
   const { settings, updateSettings } = useGameSettings();
   const variant = selectedVariant(settings);
+  // Only Amerikano has short tables; they sit in a queue of their own.
+  const tableLength: TableLength = variant === 'amerikano' ? settings.tableLength : 'full';
   const VARIANT_LABELS: Record<GameVariant, string> = { amerikano: t("Amerikano"), rummy: t("Klasik Rummy"), contract: t("Contract Rummy") };
   const name = profileState.profile?.username || '';
   const [code, setCode] = useState('');
@@ -107,7 +109,7 @@ export default function OnlineScreen() {
     let active = true;
     const refresh = async () => {
       try {
-        const lobby = await fetchLobby(variant);
+        const lobby = await fetchLobby(variant, tableLength);
         if (!active) return;
         const next = lobby.activity;
         setActivity(next);
@@ -122,7 +124,7 @@ export default function OnlineScreen() {
     void refresh();
     const timer = setInterval(() => { void refresh(); }, 12_000);
     return () => { active = false; clearInterval(timer); };
-  }, [initialized, roomVisibility, roomStatus, wallet.balance, variant]);
+  }, [initialized, roomVisibility, roomStatus, wallet.balance, variant, tableLength]);
   useEffect(() => {
     if (room?.visibility !== 'public' || room.status !== 'waiting') return;
     const timer = setInterval(() => setClock(Date.now()), 250);
@@ -242,7 +244,7 @@ export default function OnlineScreen() {
   if (room?.game) return <View style={s.gameRoot}>
     <GameTable key={room.code + ':' + room.game.roundIndex} game={room.game} viewerId={room.you}
       modeLabel={`ÇEVRİM İÇİ · ${room.code}`} canAdvance={room.hostId === room.you || hostIsBot} canRematch={room.entryFee === 0 && (room.hostId === room.you || hostIsBot)}
-      coinResult={room.entryFee > 0 ? { entryFee: room.entryFee, payout: room.coinSettled ? room.myPrize : null } : undefined}
+      coinResult={room.entryFee > 0 ? { entryFee: room.entryFee, payout: room.coinSettled ? room.myPrize : null, short: room.length === 'short' } : undefined}
       winBonus={winBonusCoins > 0 ? { coins: winBonusCoins, busy: adBonus.busy === 'win',
         error: adBonus.kind === 'win' ? adBonus.error : '', onClaim: () => void claimAdBonus('win', winKey ?? undefined) } : undefined}
       playerMeta={playerMeta} friendStatus={friendStatus} onAddFriend={(userId) => void addFriend(userId)} friendBusy={social.busy} reactions={reactions} reactionsReady={state.realtimeReady} onReact={sendReaction} onRematch={room.entryFee === 0 ? () => sendRoom({ type: 'rematch' }) : undefined}
@@ -268,14 +270,16 @@ export default function OnlineScreen() {
   const canAfford = (fee: number) => wallet.balance !== null && wallet.balance >= fee;
   const shareMessage = room?.variant === 'rummy' ? t("Rummy masama katıl! Oda kodu: {0}", [room.code])
     : room?.variant === 'contract' ? t("Contract Rummy masama katıl! Oda kodu: {0}", [room?.code ?? ''])
+    : room?.length === 'short' ? t("6 ellik Amerikano masama katıl! Oda kodu: {0}", [room.code])
     : t("Amerikano masama katıl! Oda kodu: {0}", [room?.code ?? '']);
+  const shownLength = room ? room.length ?? 'full' : tableLength;
   const startBlocked = !room || room.members.length < MIN_GAME_PLAYERS || (room.entryFee > 0 && room.members.filter(m => !m.isBot).length < 2) || room.members.some(m => !m.ready || !m.connected);
 
   return <SafeAreaView edges={['top', 'bottom']} style={kit.page}>
     <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={[kit.content, isTablet && kit.contentTablet, s.content]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <ScreenHeader onBack={state.busy ? null : goBack}
         title={room ? t("Masana oturdun.") : quick === '1' ? t("Masanı seç.") : t("Masanı kur.")}
-        subtitle={`${room?.visibility === 'public' || (!room && quick === '1') ? t("Hızlı masa") : t("Arkadaş masası")} · ${VARIANT_LABELS[room?.variant ?? (room ? 'amerikano' : variant)]}`}
+        subtitle={`${room?.visibility === 'public' || (!room && quick === '1') ? t("Hızlı masa") : t("Arkadaş masası")} · ${VARIANT_LABELS[room?.variant ?? (room ? 'amerikano' : variant)]}${shownLength === 'short' ? ` · ${t("6 el")}` : ''}`}
         right={<Pressable accessibilityRole="button" accessibilityLabel={t("Coin bakiyen: {0}. Mağazayı aç", [wallet.balance === null ? '—' : wallet.balance.toLocaleString()])}
           onPress={() => router.push('/store' as Href)} style={({ pressed }) => [s.balancePill, pressed && kit.pressed]}>
           <Text style={s.balanceGlyph}>✦</Text>
@@ -307,6 +311,12 @@ export default function OnlineScreen() {
         </View>}
         {/* The evening is for Amerikano: a player on another game is offered the switch, then picks a table below. */}
         <EveningCard screen="online" action={variant !== 'amerikano' ? { label: "Amerikano’ya geç", onPress: () => updateSettings({ variant: 'amerikano' }) } : undefined} />
+        {variant === 'amerikano' && <View style={s.section}>
+          <Text style={s.sectionTitle}>{t("MAÇ UZUNLUĞU")}</Text>
+          <Segmented label={t("Maç uzunluğu")} value={tableLength} onChange={value => updateSettings({ tableLength: value })}
+            choices={[{ value: 'full', label: t("12 el"), caption: t("Klasik") }, { value: 'short', label: t("6 el"), caption: t("Kısa · yarı risk") }]} />
+          {tableLength === 'short' && <Note icon="rules">{t("6 el: İlk el 3’lü küt ya da 3’lü seri, son el Final; aradaki 4 el her maçta değişir. Açılışta Joker yalnızca ilk 2 elde yasak. Giriş aynı; kazanç da kayıp da yarıya iner.")}</Note>}
+        </View>}
         {/* Waiting counts are shown on every tier card, so both screens must offer a way to sit at those public tables. */}
         {(quick === '1' || openTables.length > 0) && <View style={s.section}>
           <Text style={s.sectionTitle}>{t("BEKLEYEN MASALAR")}</Text>
@@ -322,7 +332,7 @@ export default function OnlineScreen() {
                     <Text style={s.hint}>{t("{0}/4 oyuncu oturuyor", [item.closestTablePlayers])}</Text>
                   </View>
                   <Pressable accessibilityRole="button" accessibilityLabel={t("{0} masasına katıl", [t(tier.name)])} disabled={blocked}
-                    onPress={() => { feeTouched.current = true; setSelectedFee(tier.fee); void enterQuickRoom(name, tier.fee, variant); }}
+                    onPress={() => { feeTouched.current = true; setSelectedFee(tier.fee); void enterQuickRoom(name, tier.fee, variant, tableLength); }}
                     style={({ pressed }) => [s.openTableJoin, { backgroundColor: tier.accent }, blocked && kit.disabled, pressed && kit.pressed]}>
                     <Text style={s.openTableJoinText}>{t("Katıl")}</Text>
                   </Pressable>
@@ -345,9 +355,9 @@ export default function OnlineScreen() {
         <View style={s.dots}>{ROOM_TIERS.map(tier => <View key={tier.fee} style={[s.dot, selectedFee === tier.fee && { backgroundColor: tier.accent, width: 18 }]} />)}</View>
 
         {quick === '1'
-          ? <PrimaryButton icon="play" disabled={!canPlay || !canAfford(selectedFee)} onPress={() => void enterQuickRoom(name, selectedFee, variant)}
+          ? <PrimaryButton icon="play" disabled={!canPlay || !canAfford(selectedFee)} onPress={() => void enterQuickRoom(name, selectedFee, variant, tableLength)}
             label={selectedWaiting > 0 ? t("{0} masasına katıl", [t(selectedTier.name)]) : t("{0} masasında oyna", [t(selectedTier.name)])} />
-          : <PrimaryButton icon="friends" disabled={!name.trim() || busyOffline || !canAfford(selectedFee)} onPress={() => void enterRoom(name, undefined, selectedFee, variant)}
+          : <PrimaryButton icon="friends" disabled={!name.trim() || busyOffline || !canAfford(selectedFee)} onPress={() => void enterRoom(name, undefined, selectedFee, variant, tableLength)}
             label={t("{0} masası kur", [t(selectedTier.name)])} />}
         <Note icon="rules">{t("Giriş ücreti oyun başlayınca kesilir. Pottan %{0} masa payı düşülür. Botlar coin kazanmaz.", [HOUSE_CUT_PERCENT])}</Note>
         {gap > 0 && !outOfCoins && <View style={s.gapCard}>
@@ -414,6 +424,9 @@ export default function OnlineScreen() {
             <Text style={s.hint}>{t("Ücret maç başlayınca bakiyenden düşer.")}</Text>
           </View>
         </View>}
+        {room.length === 'short' && <Note icon="rules">{room.entryFee > 0
+          ? t("6 ellik masa: Açılışta Joker yalnızca ilk 2 elde yasak. Kazanç da kayıp da yarıya iner.")
+          : t("6 ellik masa: Açılışta Joker yalnızca ilk 2 elde yasak.")}</Note>}
 
         {room.visibility === 'private' ? <>
           {room.hostId === room.you && <View style={[s.group, s.botRow]}>

@@ -1,9 +1,31 @@
 import { CONTRACT_RUMMY_CONTRACTS, ROUND_CONTRACTS } from './contracts.ts';
-import type { GameRules, GameState, GameVariant, MeldStyle, RoundContract, RummyOpeningPoints } from './types.ts';
+import type { GameRules, GameState, GameVariant, MeldStyle, RoundContract, RummyOpeningPoints, TableLength } from './types.ts';
 
 export const FULL_CONTRACT_SEQUENCE = ROUND_CONTRACTS.map((_, index) => index);
 export const QUICK_CONTRACT_SEQUENCE = [0, 1, 4, 5, 6, 11];
 export const MINI_CONTRACT_SEQUENCE = [0, 4, 11];
+
+/** Short online Amerikano: six deals, and the opening Joker ban covers only the first two. */
+export const SHORT_AMERIKANO_DEALS = 6;
+export const SHORT_AMERIKANO_JOKER_ROUNDS = 2;
+const OPENERS = [0, 1];
+const FINAL_CONTRACT = ROUND_CONTRACTS.length - 1;
+
+/**
+ * The deals of one short Amerikano match: a three-card opener (set or run),
+ * four of the other contracts from easiest to hardest, then the final.
+ * Drawn afresh for every match.
+ */
+export function shortAmerikanoSequence(random: () => number): number[] {
+  const opener = OPENERS[Math.min(OPENERS.length - 1, Math.floor(random() * OPENERS.length))];
+  const pool = FULL_CONTRACT_SEQUENCE.filter(index => index !== opener && index !== FINAL_CONTRACT);
+  const middle: number[] = [];
+  while (middle.length < SHORT_AMERIKANO_DEALS - 2) {
+    const pick = Math.min(pool.length - 1, Math.floor(random() * pool.length));
+    middle.push(...pool.splice(pick, 1));
+  }
+  return [opener, ...middle.sort((a, b) => a - b), FINAL_CONTRACT];
+}
 
 export const RUMMY_ROUND_COUNTS = { mini: 3, quick: 5, full: 7 } as const;
 export const RUMMY_OPENING_POINTS: RummyOpeningPoints[] = [0, 30, 40, 51];
@@ -26,11 +48,13 @@ export const DEFAULT_GAME_RULES: GameRules = {
 };
 
 export const validVariant = (value: unknown): GameVariant => value === 'rummy' || value === 'contract' ? value : 'amerikano';
+export const validTableLength = (value: unknown): TableLength => value === 'short' ? 'short' : 'full';
 
 export function normalizeGameRules(rules?: Partial<GameRules>): GameRules {
   const sequence = rules?.contractSequence?.filter(index => Number.isInteger(index) && index >= 0 && index < ROUND_CONTRACTS.length);
   const suppliedJokerRounds = rules?.jokerOpeningRestrictionRounds;
-  const jokerOpeningRestrictionRounds = suppliedJokerRounds === 0 || suppliedJokerRounds === 4 || suppliedJokerRounds === 5
+  const jokerOpeningRestrictionRounds = suppliedJokerRounds === 0 || suppliedJokerRounds === SHORT_AMERIKANO_JOKER_ROUNDS
+    || suppliedJokerRounds === 4 || suppliedJokerRounds === 5
     ? suppliedJokerRounds
     : rules?.jokerOpeningRestriction === false ? 0 : 5;
   const variant = validVariant(rules?.variant);

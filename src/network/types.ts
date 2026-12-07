@@ -1,4 +1,4 @@
-import { GameAction, type GameVariant } from '../game/types';
+import { GameAction, type GameVariant, type TableLength } from '../game/types';
 import { PrivateGameView } from '../game/view';
 import type { Language } from '../i18n/translate';
 
@@ -9,6 +9,8 @@ export type RoomView = {
   visibility: 'private' | 'public';
   /** Missing from servers that predate classic rummy. */
   variant?: GameVariant;
+  /** Missing from servers that predate short tables: those are all full length. */
+  length?: TableLength;
   you: string;
   revision: number;
   entryFee: number;
@@ -26,9 +28,9 @@ export type RoomView = {
   game: PrivateGameView | null;
 };
 export type ClientMessage =
-  | { type: 'create'; name: string; entryFee?: number; economyVersion?: number; variant?: GameVariant }
-  | { type: 'join'; code: string; name: string; economyVersion?: number; variants?: GameVariant[] }
-  | { type: 'matchmake'; name: string; entryFee?: number; economyVersion?: number; variant?: GameVariant }
+  | { type: 'create'; name: string; entryFee?: number; economyVersion?: number; variant?: GameVariant; length?: TableLength }
+  | { type: 'join'; code: string; name: string; economyVersion?: number; variants?: GameVariant[]; lengths?: TableLength[] }
+  | { type: 'matchmake'; name: string; entryFee?: number; economyVersion?: number; variant?: GameVariant; length?: TableLength }
   // Kept while the legacy self-hosted server remains available as a fallback.
   | { type: 'resume'; code: string; token: string }
   | { type: 'ready'; ready: boolean }

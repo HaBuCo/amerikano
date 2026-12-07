@@ -5,7 +5,7 @@ import { Platform, Vibration } from 'react-native';
 import { getLanguage, setLanguage } from '@/i18n/language';
 import { validLanguage, type Language } from '@/i18n/translate';
 import { CARD_BACKS, DEFAULT_CARD_BACK, DEFAULT_FELT, FELTS, type CardBackId, type FeltId } from '@/store/catalog';
-import type { GameVariant } from '@/game/types';
+import type { GameVariant, TableLength } from '@/game/types';
 import { validCardSize, type CardSize } from '@/game/hand-layout';
 
 type Settings = {
@@ -22,6 +22,8 @@ type Settings = {
   felt: FeltId;
   /** null until the player picks a game; see selectedVariant. */
   variant: GameVariant | null;
+  /** Online Amerikano: the full 12 deals or a short table of 6. */
+  tableLength: TableLength;
 };
 
 /** Players abroad rarely know Amerikano, so English starts on classic rummy until a game is picked. */
@@ -37,7 +39,7 @@ type SettingsContextValue = {
   feedback: (kind?: Feedback) => void;
 };
 
-const defaults: Settings = { language: getLanguage(), haptics: true, criticalTimer: true, cardSize: 'normal', dragHints: false, showReactions: true, notifications: true, analytics: true, cardBack: DEFAULT_CARD_BACK, felt: DEFAULT_FELT, variant: null };
+const defaults: Settings = { language: getLanguage(), haptics: true, criticalTimer: true, cardSize: 'normal', dragHints: false, showReactions: true, notifications: true, analytics: true, cardBack: DEFAULT_CARD_BACK, felt: DEFAULT_FELT, variant: null, tableLength: 'full' };
 const storageKey = 'amerikano:game-settings:v1';
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
@@ -57,7 +59,8 @@ export function GameSettingsProvider({ children }: { children: ReactNode }) {
           cardSize: validCardSize(saved.cardSize, compactCards),
           cardBack: CARD_BACKS.some(item => item.id === saved.cardBack) ? saved.cardBack! : DEFAULT_CARD_BACK,
           felt: FELTS.some(item => item.id === saved.felt) ? saved.felt! : DEFAULT_FELT,
-          variant: saved.variant === 'rummy' || saved.variant === 'amerikano' || saved.variant === 'contract' ? saved.variant : null };
+          variant: saved.variant === 'rummy' || saved.variant === 'amerikano' || saved.variant === 'contract' ? saved.variant : null,
+          tableLength: saved.tableLength === 'short' ? 'short' as const : 'full' as const };
         setLanguage(next.language);
         setSettings(next);
       } catch { /* Keep safe defaults. */ }

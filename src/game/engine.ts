@@ -1,7 +1,7 @@
-import { contractForRound, handSizeForRound, isContractRummy, isRummy, meldStyleForGame, normalizeGameRules, openingJokerRestricted, roundCountForGame, rulesForGame } from './game-rules.ts';
+import { contractForRound, handSizeForRound, isContractRummy, isRummy, meldStyleForGame, normalizeGameRules, openingJokerRestricted, roundCountForGame, rulesForGame, SHORT_AMERIKANO_JOKER_ROUNDS, shortAmerikanoSequence } from './game-rules.ts';
 import { isMeldClosed } from './meld-visibility.ts';
 import { RANKS, SUITS } from './types.ts';
-import type { Card, GameAction, GameRules, GameState, GameVariant, Meld, MeldStyle, MeldType, Player, Rank, RoundContract } from './types.ts';
+import type { Card, GameAction, GameRules, GameState, GameVariant, Meld, MeldStyle, MeldType, Player, Rank, RoundContract, TableLength } from './types.ts';
 
 const rankValue: Record<Rank, number> = Object.fromEntries(
   RANKS.map((rank, index) => [rank, rank === 'A' ? 14 : index + 1]),
@@ -312,12 +312,20 @@ export const CUT_BONUS_POINTS = 50;
 
 export const CLAIM_TIMEOUT_MS = 8000;
 export const RULESET_ID = 'amerikano-12-v5';
+/** Short 6-deal Amerikano tables; record_online_game_result halves their stakes. */
+export const SHORT_RULESET_ID = 'amerikano-6-v1';
 export const RUMMY_RULESET_ID = 'rummy-v1';
 export const CONTRACT_RULESET_ID = 'contract-v1';
-export const rulesetForVariant = (variant: GameVariant) =>
-  variant === 'rummy' ? RUMMY_RULESET_ID : variant === 'contract' ? CONTRACT_RULESET_ID : RULESET_ID;
+export const rulesetForVariant = (variant: GameVariant, length: TableLength = 'full') =>
+  variant === 'rummy' ? RUMMY_RULESET_ID : variant === 'contract' ? CONTRACT_RULESET_ID : length === 'short' ? SHORT_RULESET_ID : RULESET_ID;
 export const variantForRuleset = (ruleset: unknown): GameVariant =>
   ruleset === RUMMY_RULESET_ID ? 'rummy' : ruleset === CONTRACT_RULESET_ID ? 'contract' : 'amerikano';
+export const lengthForRuleset = (ruleset: unknown): TableLength => ruleset === SHORT_RULESET_ID ? 'short' : 'full';
+/** The rules a new online match is dealt with; a short table draws its six deals afresh each match. */
+export function rulesForTable(variant: GameVariant, length: TableLength, random: () => number): Partial<GameRules> {
+  if (variant !== 'amerikano' || length !== 'short') return { variant };
+  return { variant, contractSequence: shortAmerikanoSequence(random), jokerOpeningRestrictionRounds: SHORT_AMERIKANO_JOKER_ROUNDS };
+}
 export const nextSeat = (index: number, count: number) => (index + count - 1) % count;
 export function actingPlayerId(state: Pick<GameState, 'claim' | 'phase' | 'players' | 'currentPlayerIndex'>): string {
   return state.phase === 'claim' ? state.claim!.playerIds[0] : state.players[state.currentPlayerIndex].id;

@@ -1,5 +1,5 @@
 import { isRoomEntryFee, type RoomEntryFee } from '@/game/coin-economy';
-import type { GameVariant } from '@/game/types';
+import type { GameVariant, TableLength } from '@/game/types';
 import { analyticsAttachment } from '@/analytics/analytics';
 import { applyEveningStatus } from './evening';
 import { supabase } from './supabase';
@@ -15,11 +15,12 @@ type HighlightsRow = {
   bigWins?: { username: string; entryFee: number; payout: number; wonAt: string }[];
 };
 
-export async function fetchRoomActivity(variant: GameVariant = 'amerikano'): Promise<RoomActivity[]> {
-  return (await fetchLobby(variant)).activity;
+export async function fetchRoomActivity(variant: GameVariant = 'amerikano', length: TableLength = 'full'): Promise<RoomActivity[]> {
+  return (await fetchLobby(variant, length)).activity;
 }
 
-export async function fetchLobby(variant: GameVariant = 'amerikano'): Promise<{ activity: RoomActivity[]; highlights: TableHighlights | null }> {
+/** Counts and highlights for one kind of table: short Amerikano tables have their own queue. */
+export async function fetchLobby(variant: GameVariant = 'amerikano', length: TableLength = 'full'): Promise<{ activity: RoomActivity[]; highlights: TableHighlights | null }> {
   if (!supabase) return { activity: [], highlights: null };
   // Queued usage events ride along on the lobby refresh.
   const analytics = analyticsAttachment();
@@ -30,7 +31,7 @@ export async function fetchLobby(variant: GameVariant = 'amerikano'): Promise<{ 
       highlights?: HighlightsRow | null;
       evening?: unknown;
       error?: string;
-    }>('room', { body: { type: 'activity', variant, analytics: analytics.payload } });
+    }>('room', { body: { type: 'activity', variant, length: variant === 'amerikano' ? length : 'full', analytics: analytics.payload } });
   } catch (failure) {
     analytics.settle(false);
     throw failure;

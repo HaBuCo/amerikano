@@ -7,8 +7,8 @@ import type { AnalyticsEvent, AnalyticsProps } from './events.ts';
  * quick-table wait lasted and how it ended, and how far a match got. Pure, so
  * the rules can be tested; the room client feeds it every room update.
  */
-type Waiting = { code: string; since: number; fee: number; variant: string };
-type Playing = { code: string; since: number; fee: number; variant: string; quick: boolean; humans: number; ended: boolean };
+type Waiting = { code: string; since: number; fee: number; variant: string; length: string };
+type Playing = { code: string; since: number; fee: number; variant: string; length: string; quick: boolean; humans: number; ended: boolean };
 export type OnlineTracking = { waiting: Waiting | null; playing: Playing | null };
 export type TrackedEvent = { event: AnalyticsEvent; props: AnalyticsProps };
 export type ExitOutcome = 'exited' | 'forfeited';
@@ -23,7 +23,7 @@ function gameEnd(playing: Playing, room: RoomView | null, outcome: string, now: 
   return {
     event: 'online_game_end',
     props: {
-      variant: playing.variant, fee: playing.fee, quick: playing.quick, outcome, humans: playing.humans,
+      variant: playing.variant, length: playing.length, fee: playing.fee, quick: playing.quick, outcome, humans: playing.humans,
       seconds: seconds(playing.since, now),
       ...(game ? { round: game.roundIndex + 1, rounds: roundCountForGame(game) } : {}),
     },
@@ -41,14 +41,14 @@ export function observeRoomChange(state: OnlineTracking, before: RoomView | null
     events.push({
       event: 'matchmake_result',
       props: {
-        variant: waiting.variant, fee: waiting.fee, outcome: started ? 'started' : 'cancelled', seconds: seconds(waiting.since, now),
+        variant: waiting.variant, length: waiting.length, fee: waiting.fee, outcome: started ? 'started' : 'cancelled', seconds: seconds(waiting.since, now),
         ...(started && after ? { humans: humansOf(after), bots: after.members.length - humansOf(after) } : {}),
       },
     });
     waiting = null;
   }
   if (waitingNow && !waiting) {
-    waiting = { code: after.code, since: now, fee: after.entryFee, variant: after.variant ?? 'amerikano' };
+    waiting = { code: after.code, since: now, fee: after.entryFee, variant: after.variant ?? 'amerikano', length: after.length ?? 'full' };
   }
 
   // A running match left behind (the room went away) counts as left.
@@ -61,7 +61,7 @@ export function observeRoomChange(state: OnlineTracking, before: RoomView | null
   const rematch = playing?.ended && playing.code === after?.code && before?.game?.phase === 'game-over';
   if (after && running && (!playing || playing.code !== after.code || rematch)) {
     playing = {
-      code: after.code, since: now, fee: after.entryFee, variant: after.variant ?? 'amerikano',
+      code: after.code, since: now, fee: after.entryFee, variant: after.variant ?? 'amerikano', length: after.length ?? 'full',
       quick: after.visibility === 'public', humans: humansOf(after), ended: false,
     };
   }

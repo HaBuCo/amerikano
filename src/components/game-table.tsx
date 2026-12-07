@@ -38,7 +38,8 @@ type Props = {
   game: PrivateGameView; viewerId: string; modeLabel: string; blocked?: boolean;
   pendingDraw?: 'stock' | 'discard';
   canAdvance?: boolean; canRematch?: boolean; error?: string;
-  coinResult?: { entryFee: number; payout: number | null };
+  /** short: a 6-deal table, whose stakes are halved. */
+  coinResult?: { entryFee: number; payout: number | null; short?: boolean };
   /** After a paid win: a rewarded video adds `coins` once. */
   winBonus?: { coins: number; busy: boolean; error: string; onClaim: () => void };
   debugText?: string;
@@ -1431,7 +1432,7 @@ export function GameTable({ game, viewerId, modeLabel, blocked, pendingDraw, can
     <Text style={s.resultCaption}>{game.phase === 'round-over' && game.roundResult?.reason === 'stalemate' ? t("Deste {0} kez karıştırıldı ve kimse bitiremedi; herkesin elinde kalanlar ceza yazıldı.{1}", [STALEMATE_RECYCLES, nextContract ? t(" Sıradaki el: {0}", [t(nextContract.title)]) : '']) : game.phase === 'round-over' && nextContract ? t("Sıradaki el: {0}", [t(nextContract.title)]) : game.phase === 'game-over' ? t("{0} el tamamlandı. En düşük toplam puan kazandı.", [roundCount]) : t("En düşük toplam puan kazanır.")}</Text>
     {game.phase === 'round-over' && game.roundResult?.rummyOut && <Text style={s.resultCaption}>{t("Rummy! Bütün el tek turda açıldı; cezalar ikiye katlandı.")}</Text>}
     {game.phase === 'game-over' && coinResult && <Text style={s.resultCaption}>{coinResult.payout === null ? t("Coin ödülü hesaplanıyor…") : t("Giriş: {0} coin · Kazancın: {1} coin", [coinResult.entryFee, coinResult.payout])}</Text>}
-    {game.phase === 'game-over' && coinResult && coinResult.payout !== null && <Text style={s.resultCaption}>{t("Pottan %{0} masa payı düşüldü.", [HOUSE_CUT_PERCENT])}</Text>}
+    {game.phase === 'game-over' && coinResult && coinResult.payout !== null && <Text style={s.resultCaption}>{t("Pottan %{0} masa payı düşüldü.", [HOUSE_CUT_PERCENT])}{coinResult.short ? ` ${t("6 ellik masa: kazanç ve kayıp yarıya indi.")}` : ''}</Text>}
   </>;
   const resultList = <ScrollView style={[s.resultList, phoneLandscape && s.resultListSide]} contentContainerStyle={s.resultListContent} showsVerticalScrollIndicator={false}>
       {scoreHistory.length > 0 && <View accessibilityLabel={t("El el puan geçmişi")} style={s.historyTable}>

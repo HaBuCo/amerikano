@@ -149,7 +149,7 @@ function rummySteps(t: Translator, roundCount: number, openingMinPoints: number)
   });
 }
 
-export function GameTutorial({ visible, onDone, variant = 'amerikano', openingMinPoints = 40, roundCount = 12, claimsEnabled = true, claimSeconds = 8, jokerRestrictionRounds = 5, playableDiscardPenalty = true }: { visible: boolean; onDone: () => void; variant?: GameVariant; openingMinPoints?: number; roundCount?: number; claimsEnabled?: boolean; claimSeconds?: number; jokerRestrictionRounds?: 0 | 4 | 5; playableDiscardPenalty?: boolean }) {
+export function GameTutorial({ visible, onDone, variant = 'amerikano', openingMinPoints = 40, roundCount = 12, claimsEnabled = true, claimSeconds = 8, jokerRestrictionRounds = 5, playableDiscardPenalty = true }: { visible: boolean; onDone: () => void; variant?: GameVariant; openingMinPoints?: number; roundCount?: number; claimsEnabled?: boolean; claimSeconds?: number; jokerRestrictionRounds?: 0 | 2 | 4 | 5; playableDiscardPenalty?: boolean }) {
   const { t } = useTranslations();
   const { isPhoneLandscape: side } = useResponsiveLayout();
   const [step, setStep] = useState(0);

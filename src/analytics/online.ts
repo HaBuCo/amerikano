@@ -1,4 +1,4 @@
-import type { GameVariant } from '@/game/types';
+import type { GameVariant, TableLength } from '@/game/types';
 import type { RoomView } from '@/network/types';
 import { track } from './analytics';
 import { initialOnlineTracking, observeOnlineExit, observeRoomChange, type ExitOutcome, type TrackedEvent } from './online-transitions';
@@ -21,6 +21,6 @@ export function trackOnlineExit(room: RoomView | null, outcome: ExitOutcome) {
   emit(result.events);
 }
 
-export function trackMatchmakeStart(variant: GameVariant, fee: number) {
-  track('matchmake_start', { variant, fee });
+export function trackMatchmakeStart(variant: GameVariant, fee: number, length: TableLength) {
+  track('matchmake_start', { variant, length, fee });
 }

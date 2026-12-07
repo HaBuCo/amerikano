@@ -1519,5 +1519,16 @@ export const english: Record<string, string> = {
   "Bu video ödülünü zaten aldın.": "You've already collected this video reward.",
   "Bugünkü kazanç katlama hakların bitti. Yarın tekrar gel.": "You've used today's win doublers. Come back tomorrow.",
   "Bu ödül şu anda alınamıyor.": "This reward isn't available right now.",
-  "Video ödülü alınamadı.": "Could not collect the video reward."
+  "Video ödülü alınamadı.": "Could not collect the video reward.",
+  "MAÇ UZUNLUĞU": "MATCH LENGTH",
+  "Maç uzunluğu": "Match length",
+  "Kısa · yarı risk": "Short · half stakes",
+  "6 el: İlk el 3’lü küt ya da 3’lü seri, son el Final; aradaki 4 el her maçta değişir. Açılışta Joker yalnızca ilk 2 elde yasak. Giriş aynı; kazanç da kayıp da yarıya iner.": "6 rounds: the first is a set of 3 or a run of 3 and the last is the Final; the 4 in between change every match. Jokers are barred from the opening only in the first 2 rounds. Same entry fee; wins and losses are both halved.",
+  "6 ellik Amerikano masama katıl! Oda kodu: {0}": "Join my 6-round Amerikano table! Room code: {0}",
+  "6 ellik masa: Açılışta Joker yalnızca ilk 2 elde yasak. Kazanç da kayıp da yarıya iner.": "6-round table: Jokers are barred from the opening only in the first 2 rounds. Wins and losses are both halved.",
+  "6 ellik masa: Açılışta Joker yalnızca ilk 2 elde yasak.": "6-round table: Jokers are barred from the opening only in the first 2 rounds.",
+  "6 ellik masa: kazanç ve kayıp yarıya indi.": "6-round table: wins and losses were halved.",
+  "Kısa masa: 6 el": "Short table: 6 rounds",
+  "Çevrim içi masada 6 ellik kısa maç da seçebilirsin. İlk el 3’lü küt ya da 3’lü seri, son el Final; aradaki 4 el her maçta değişir ve kolaydan zora sıralanır. Açılışta Joker yalnızca ilk 2 elde yasaktır. Ücretli masada giriş aynıdır; kazanç da kayıp da yarıya iner.": "Online you can also pick a short 6-round match. The first round is a set of 3 or a run of 3 and the last is the Final; the 4 in between change every match and go from easiest to hardest. Jokers are barred from the opening only in the first 2 rounds. At paid tables the entry fee is the same; wins and losses are both halved.",
+  "Bu masa 6 el oynuyor; katılmak için uygulamayı güncelle.": "This table plays 6 rounds; update the app to join."
 };
