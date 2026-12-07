@@ -83,7 +83,10 @@ export default function SingleSetupScreen() {
                 <ToggleRow icon="friends" label={t("Açık kart teklifi")} detail={claimsPossible ? t("Desteden çekilince açık kart diğer oyunculara cezalı sunulur.") : t("İki kişilik oyunda kullanılmaz.")} value={options.claimsEnabled && claimsPossible} disabled={!claimsPossible} onPress={() => update('claimsEnabled', !options.claimsEnabled)} />
                 {options.claimsEnabled && claimsPossible && claimSeconds}
                 <ToggleRow icon="score" label={t("İşlek kart cezası")} detail={t("Masadaki bir gruba uyabilecek kartı atmak +25 puan yazar.")} value={options.playableDiscardPenalty} onPress={() => update('playableDiscardPenalty', !options.playableDiscardPenalty)} />
-                <ChoiceRow icon="star" label={t("Açılışta Joker yasağı")} value={options.jokerOpeningRestrictionRounds} choices={[{ value: 0, label: t("Kapalı") }, { value: 4, label: t("İlk 4 el") }, { value: 5, label: t("İlk 5 el") }]} onChange={value => update('jokerOpeningRestrictionRounds', value)} />
+                {/* The quick game bans the Joker only in its first two deals; the saved 4 or 5 stays for the other lengths. */}
+                <ChoiceRow icon="star" label={t("Açılışta Joker yasağı")} value={options.jokerOpeningRestrictionRounds} choices={options.length === 'quick'
+                  ? [{ value: 0, label: t("Kapalı") }, { value: options.jokerOpeningRestrictionRounds || 5, label: t("İlk 2 el") }]
+                  : [{ value: 0, label: t("Kapalı") }, { value: 4, label: t("İlk 4 el") }, { value: 5, label: t("İlk 5 el") }]} onChange={value => update('jokerOpeningRestrictionRounds', value)} />
               </>}
               <ToggleRow icon="restore" label={t("Son hamleyi geri al")} detail={t("Rakibin oynamadan önce yaptığın son hamleyi geri alabilirsin.")} value={options.undoEnabled} onPress={() => update('undoEnabled', !options.undoEnabled)} />
               <ChoiceRow icon="person" label={t("İlk başlayan")} value={options.starter} choices={[{ value: 'random', label: t("Rastgele") }, { value: 'you', label: t("Sen") }]} onChange={value => update('starter', value)} />
@@ -91,6 +94,7 @@ export default function SingleSetupScreen() {
             </>}
           </Section>
 
+          {!rummy && !contractMode && options.length === 'quick' && <Note icon="cards">{t("6 el: İlk el 3’lü küt ya da 3’lü seri, son el Final; aradaki 4 el her oyunda değişir. Joker yasağı açıksa yalnızca ilk 2 elde geçerli.")}</Note>}
           <Note icon="rules">{contractMode
             ? t("7 el boyunca her elin kontratını aç: küt türden bağımsız en az 3 kart, seri aynı türde en az 4 kart. Açtıktan sonra yalnızca masaya kart işlersin. Son elde bütün kartlarını tek seferde seri olarak açıp bitirirsin.")
             : rummy

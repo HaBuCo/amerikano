@@ -1,6 +1,6 @@
 import type { BotDifficulty, BotSpeed, GameRules, GameVariant, RoundIntroMode, RummyOpeningPoints } from './types.ts';
 import { CONTRACT_RUMMY_CONTRACTS } from './contracts.ts';
-import { FULL_CONTRACT_SEQUENCE, MINI_CONTRACT_SEQUENCE, QUICK_CONTRACT_SEQUENCE, RUMMY_OPENING_POINTS, RUMMY_ROUND_COUNTS, validVariant } from './game-rules.ts';
+import { FULL_CONTRACT_SEQUENCE, MINI_CONTRACT_SEQUENCE, RUMMY_OPENING_POINTS, RUMMY_ROUND_COUNTS, SHORT_AMERIKANO_DEALS, SHORT_AMERIKANO_JOKER_ROUNDS, shortAmerikanoSequence, validVariant } from './game-rules.ts';
 
 export type GameLength = 'full' | 'quick' | 'mini';
 export type SingleGameProfile = 'classic' | 'relaxed' | 'fast' | 'custom';
@@ -40,7 +40,17 @@ export const roundsForLength = (variant: GameVariant, length: GameLength) => var
   ? CONTRACT_RUMMY_CONTRACTS.length
   : variant === 'rummy'
   ? RUMMY_ROUND_COUNTS[length]
-  : length === 'full' ? FULL_CONTRACT_SEQUENCE.length : length === 'quick' ? QUICK_CONTRACT_SEQUENCE.length : MINI_CONTRACT_SEQUENCE.length;
+  : length === 'full' ? FULL_CONTRACT_SEQUENCE.length : length === 'quick' ? SHORT_AMERIKANO_DEALS : MINI_CONTRACT_SEQUENCE.length;
+
+/**
+ * The quick Amerikano game is the short online table: its deals are drawn per
+ * game and the opening Joker ban, when on, covers only the first two. The
+ * saved choice (4 or 5) is kept for the other lengths.
+ */
+export const jokerRoundsFor = (options: Pick<SingleGameOptions, 'variant' | 'length' | 'jokerOpeningRestrictionRounds'>): GameRules['jokerOpeningRestrictionRounds'] =>
+  options.variant === 'amerikano' && options.length === 'quick' && options.jokerOpeningRestrictionRounds > 0
+    ? SHORT_AMERIKANO_JOKER_ROUNDS
+    : options.jokerOpeningRestrictionRounds;
 
 export function parseSingleGameOptions(raw?: string): SingleGameOptions {
   if (!raw) return { ...DEFAULT_SINGLE_GAME_OPTIONS };
@@ -67,18 +77,20 @@ export function parseSingleGameOptions(raw?: string): SingleGameOptions {
   }
 }
 
-export function rulesFromSingleOptions(options: SingleGameOptions): GameRules {
+/** `random` draws the deals of a quick game; the rest of the rules follow the options. */
+export function rulesFromSingleOptions(options: SingleGameOptions, random: () => number = Math.random): GameRules {
+  const jokerOpeningRestrictionRounds = jokerRoundsFor(options);
   return {
     variant: options.variant,
-    contractSequence: options.length === 'mini' ? MINI_CONTRACT_SEQUENCE : options.length === 'quick' ? QUICK_CONTRACT_SEQUENCE : FULL_CONTRACT_SEQUENCE,
+    contractSequence: options.length === 'mini' ? MINI_CONTRACT_SEQUENCE : options.length === 'quick' ? shortAmerikanoSequence(random) : FULL_CONTRACT_SEQUENCE,
     rummyRounds: RUMMY_ROUND_COUNTS[options.length],
     openingMinPoints: options.openingMinPoints,
     cutBonus: options.cutBonus,
     claimsEnabled: options.claimsEnabled,
     claimTimeoutMs: options.claimSeconds * 1000,
     playableDiscardPenalty: options.playableDiscardPenalty,
-    jokerOpeningRestrictionRounds: options.jokerOpeningRestrictionRounds,
-    jokerOpeningRestriction: options.jokerOpeningRestrictionRounds > 0,
+    jokerOpeningRestrictionRounds,
+    jokerOpeningRestriction: jokerOpeningRestrictionRounds > 0,
     botDifficulty: options.difficulty,
     botSpeed: options.speed,
     undoEnabled: options.undoEnabled,

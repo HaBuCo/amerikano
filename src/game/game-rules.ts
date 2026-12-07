@@ -2,10 +2,9 @@ import { CONTRACT_RUMMY_CONTRACTS, ROUND_CONTRACTS } from './contracts.ts';
 import type { GameRules, GameState, GameVariant, MeldStyle, RoundContract, RummyOpeningPoints, TableLength } from './types.ts';
 
 export const FULL_CONTRACT_SEQUENCE = ROUND_CONTRACTS.map((_, index) => index);
-export const QUICK_CONTRACT_SEQUENCE = [0, 1, 4, 5, 6, 11];
 export const MINI_CONTRACT_SEQUENCE = [0, 4, 11];
 
-/** Short online Amerikano: six deals, and the opening Joker ban covers only the first two. */
+/** Short Amerikano (online 6-deal tables and the quick single-player game): six deals, and the opening Joker ban covers only the first two. */
 export const SHORT_AMERIKANO_DEALS = 6;
 export const SHORT_AMERIKANO_JOKER_ROUNDS = 2;
 const OPENERS = [0, 1];

@@ -1529,6 +1529,8 @@ export const english: Record<string, string> = {
   "6 ellik masa: Açılışta Joker yalnızca ilk 2 elde yasak.": "6-round table: Jokers are barred from the opening only in the first 2 rounds.",
   "6 ellik masa: kazanç ve kayıp yarıya indi.": "6-round table: wins and losses were halved.",
   "Kısa masa: 6 el": "Short table: 6 rounds",
-  "Çevrim içi masada 6 ellik kısa maç da seçebilirsin. İlk el 3’lü küt ya da 3’lü seri, son el Final; aradaki 4 el her maçta değişir ve kolaydan zora sıralanır. Açılışta Joker yalnızca ilk 2 elde yasaktır. Ücretli masada giriş aynıdır; kazanç da kayıp da yarıya iner.": "Online you can also pick a short 6-round match. The first round is a set of 3 or a run of 3 and the last is the Final; the 4 in between change every match and go from easiest to hardest. Jokers are barred from the opening only in the first 2 rounds. At paid tables the entry fee is the same; wins and losses are both halved.",
-  "Bu masa 6 el oynuyor; katılmak için uygulamayı güncelle.": "This table plays 6 rounds; update the app to join."
+  "Çevrim içi masada “6 el”, tek oyunculuda “Hızlı” oyun 6 el sürer. İlk el 3’lü küt ya da 3’lü seri, son el Final; aradaki 4 el her maçta değişir ve kolaydan zora sıralanır. Açılışta Joker yalnızca ilk 2 elde yasaktır. Ücretli masada giriş aynıdır; kazanç da kayıp da yarıya iner.": "The “6 rounds” online table and the “Quick” single-player game last 6 rounds. The first round is a set of 3 or a run of 3 and the last is the Final; the 4 in between change every match and go from easiest to hardest. Jokers are barred from the opening only in the first 2 rounds. At paid tables the entry fee is the same; wins and losses are both halved.",
+  "Bu masa 6 el oynuyor; katılmak için uygulamayı güncelle.": "This table plays 6 rounds; update the app to join.",
+  "İlk 2 el": "First 2 rounds",
+  "6 el: İlk el 3’lü küt ya da 3’lü seri, son el Final; aradaki 4 el her oyunda değişir. Joker yasağı açıksa yalnızca ilk 2 elde geçerli.": "6 rounds: the first is a set of 3 or a run of 3 and the last is the Final; the 4 in between change every game. If the Joker ban is on, it covers only the first 2 rounds."
 };

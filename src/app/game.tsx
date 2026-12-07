@@ -35,7 +35,7 @@ function trackSingleEnd(game: GameState, outcome: 'won' | 'lost' | 'left', playe
 
 function createSingleGame(options: SingleGameOptions, language: Language) {
   const names = ["Sen", ...pickOpponentNames(options.playerCount - 1, Math.random, ["Sen", "You"], language)];
-  const game = createGame(names, options.starter === 'you' ? () => 0 : Math.random, rulesFromSingleOptions(options));
+  const game = createGame(names, options.starter === 'you' ? () => 0 : Math.random, rulesFromSingleOptions(options, Math.random));
   return { ...game, botControlledPlayerIds: game.players.slice(1).map(player => player.id) };
 }
 
